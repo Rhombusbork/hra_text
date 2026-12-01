@@ -44,8 +44,20 @@ def parse_manuscript(text: str):
             i += 1
         i += 1
     intro = None
+    table = None
     for raw in lines[i:]:
         s = raw.strip()
+        # 본문 표: | a | b | 줄이 이어지면 표 하나. |---| 줄은 건너뜀. 첫 줄은 머리 행
+        if s.startswith("|") and s.endswith("|") and intro is None:
+            cells = [c.strip() for c in s[1:-1].split("|")]
+            if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+                continue
+            if table is None:
+                table = {"kind": "TABLE", "rows": []}
+                blocks.append(table)
+            table["rows"].append(cells)
+            continue
+        table = None
         if not s or s.startswith("<!--"):
             continue
         m = re.match(r"^\[소개:\s*(.+?)\s*\|\s*(.+?)\s*\]$", s)
@@ -161,6 +173,11 @@ def build(template: Path, manuscript: Path, out: Path):
                 else "H4" if re.match(r"^[①-⑳]", txt) else "SRC" if txt.startswith("출처")
                 else "EMPTY" if not txt else "BODY")
         proto.setdefault(role, p)
+    for p in top[h1_idx + 1:]:
+        t = p.find(".//" + q("hp:tbl"))
+        if t is not None and int(t.get("rowCnt", "1")) >= 2 and int(t.get("colCnt", "1")) >= 2:
+            proto["TABLE"] = p
+            break
     proto = {k: copy.deepcopy(v) for k, v in proto.items()}
 
     # 표지: 제목, 목차, 소속 표
@@ -181,10 +198,20 @@ def build(template: Path, manuscript: Path, out: Path):
         set_para_text(p, h)
         if k:
             sub.append(p)
-    for r, key in enumerate(["소속", "발표자", "담당교수", "발표일"]):
-        if key in meta:
-            sub, ps = cell_paras(info, r, 1)
-            set_para_text(ps[0], meta[key])
+    rows = info.find(".//" + q("hp:tbl")).findall(q("hp:tr"))
+    for r, tr in enumerate(rows):
+        label = re.sub(r"\s", "", "".join(t.text or "" for t in all_text_nodes(tr.findall(q("hp:tc"))[0])))
+        if label not in meta:
+            continue
+        sub, ps = cell_paras(info, r, 1)
+        vals = [v.strip() for v in meta[label].split(";") if v.strip()] or [""]
+        for x in ps[1:]:
+            sub.remove(x)
+        set_para_text(ps[0], vals[0])
+        for v in vals[1:]:
+            x = copy.deepcopy(ps[0])
+            set_para_text(x, v)
+            sub.append(x)
 
     # 본문 지우고 새로 채우기
     for p in top[h1_idx:]:
@@ -197,6 +224,8 @@ def build(template: Path, manuscript: Path, out: Path):
     img_no = [0]
 
     def add(role, text=None):
+        if role not in proto:   # 틀에 없는 역할(예: 기업실무 틀엔 출처 문단이 없음)은 본문을 복제 → hra-fix 가 서식을 맞춘다
+            role = "BODY"
         p = copy.deepcopy(proto[role])
         fresh_ids(p)
         if text is not None:
@@ -254,6 +283,12 @@ def build(template: Path, manuscript: Path, out: Path):
             sc = pic.find(q("hp:shapeComment"))
             if sc is not None:
                 sc.text = "그림입니다."
+        elif k == "TABLE":
+            if "TABLE" not in proto:
+                for row in b["rows"]:
+                    add("BODY", " · ".join(c for c in row if c))
+            else:
+                build_table(add, proto["TABLE"], b["rows"])
         else:
             add("SRC" if k == "SRC" else k, b["text"])
         prev = k
@@ -267,6 +302,48 @@ def build(template: Path, manuscript: Path, out: Path):
         for n in names:
             o.writestr(n, files[n])
     return out
+
+
+def build_table(add, proto_para, rows):
+    """틀 표(머리 행 + 본문 행)를 본보기로 rows 크기의 표를 만든다. 칸 너비는 글자 수에 비례(최소 8%)"""
+    ncol = max(len(r) for r in rows)
+    rows = [r + [""] * (ncol - len(r)) for r in rows]
+    p = copy.deepcopy(proto_para)
+    fresh_ids(p)
+    tbl = p.find(".//" + q("hp:tbl"))
+    trs = tbl.findall(q("hp:tr"))
+    head_tc = copy.deepcopy(trs[0].findall(q("hp:tc"))[0])
+    body_tc = copy.deepcopy((trs[1] if len(trs) > 1 else trs[0]).findall(q("hp:tc"))[0])
+    row_proto = copy.deepcopy(trs[0])
+    for tc in row_proto.findall(q("hp:tc")):
+        row_proto.remove(tc)
+    for tr in trs:
+        tbl.remove(tr)
+    total = int(tbl.find(q("hp:sz")).get("width"))
+    weight = [max(2, min(30, max(len(r[c]) for r in rows))) for c in range(ncol)]
+    widths = [max(int(total * 0.08), int(total * w / sum(weight))) for w in weight]
+    widths[-1] += total - sum(widths)
+    h = int(body_tc.find(q("hp:cellSz")).get("height"))
+    for ri, row in enumerate(rows):
+        tr = copy.deepcopy(row_proto)
+        for ci, text in enumerate(row):
+            tc = copy.deepcopy(head_tc if ri == 0 else body_tc)
+            ps = tc.find(q("hp:subList")).findall(q("hp:p"))
+            for x in ps[1:]:
+                tc.find(q("hp:subList")).remove(x)
+            set_para_text(ps[0], text)
+            tc.find(q("hp:cellAddr")).attrib.update(dict(colAddr=str(ci), rowAddr=str(ri)))
+            tc.find(q("hp:cellSpan")).attrib.update(dict(colSpan="1", rowSpan="1"))
+            tc.find(q("hp:cellSz")).attrib.update(dict(width=str(widths[ci]), height=str(h)))
+            tr.append(tc)
+        tbl.append(tr)
+    tbl.set("rowCnt", str(len(rows)))
+    tbl.set("colCnt", str(ncol))
+    tbl.find(q("hp:sz")).set("height", str(h * len(rows)))
+    add_para = add  # 표 문단을 본문에 붙인다
+    p2 = add_para("EMPTY")
+    p2.getparent().replace(p2, p)
+    return p
 
 
 def main(argv=None):
