@@ -25,6 +25,7 @@ H3 = "H3"
 H4 = "H4"
 BODY = "BODY"
 SOURCE = "SOURCE"
+FIGURE_CAPTION = "FIGURE_CAPTION"  # 개체 문단 다음 "그림 n." 줄 [U] 2026-12-08
 AUTHOR_TAG = "AUTHOR_TAG"
 TABLE_CELL = "TABLE_CELL"
 OBJECT = "OBJECT"
@@ -41,7 +42,7 @@ KEEP_SIZE_PT = 8.0
 
 ROLES = (
     GUIDE, CATEGORY, COVER_TITLE, TOC_TITLE, TOC_ITEM, COVER_TABLE, H1, H2, H3, H4, BODY,
-    SOURCE, AUTHOR_TAG, TABLE_CELL, OBJECT, EMPTY, REFLECTION_NAME,
+    SOURCE, FIGURE_CAPTION, AUTHOR_TAG, TABLE_CELL, OBJECT, EMPTY, REFLECTION_NAME,
     INTRO_TITLE, INTRO_IMAGE, INTRO_BODY, READING_TITLE, READING_BYLINE, SKIP, KEEP,
 )
 
@@ -58,6 +59,7 @@ RE_H1 = re.compile(r"^\s*[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\s*\.")
 RE_H2 = re.compile(r"^\s*(?:\d{1,3}\.(?!\d)|(?:제\s*)?\d{1,3}\s*장\s*[.:：])\s*\S")
 RE_H3 = re.compile(r"^\s*\d{1,3}\)\s*\S")
 RE_H4 = re.compile(r"^\s*[①-⑳]")
+RE_CAPTION = re.compile(r"^\s*그림\s*\d{1,3}\s*[.:：]\s*\S")
 RE_SOURCE = re.compile(r"^\s*(사진\s*)?(출처|참고\s*자료|자료)\s*[:：]")
 # 작성자 표기: 꺾쇠 안에 '작성자'가 있고 꺾쇠 안 글자가 30자 이내 (멀리 떨어진 < > 는 아님) [U] 2026-11-03
 RE_AUTHOR_TAG = re.compile(r"<(?=[^<>]{0,30}>)[^<>]*작성자[^<>]*>")
@@ -184,7 +186,7 @@ def classify(doc: "Document") -> None:
     reading_part = False  # 고전 '함께읽기용' 부분 (두 번째 ■ 이후)
     reading_title_done = False
 
-    for p in paras:
+    for i, p in enumerate(paras):
         top = _top_index(p)
         if top != current_top:
             current_top = top
@@ -263,7 +265,9 @@ def classify(doc: "Document") -> None:
             p.role = COVER_TITLE if sizes and max(sizes) >= COVER_TITLE_MIN_PT else BODY
             continue
 
-        if RE_SOURCE.match(text):
+        if RE_CAPTION.match(text) and _prev_body_role(paras, i) == OBJECT:
+            p.role = FIGURE_CAPTION
+        elif RE_SOURCE.match(text):
             p.role = SOURCE
         elif RE_AUTHOR_TAG.search(text) and len(stripped) <= AUTHOR_TAG_MAX_LEN:
             p.role = AUTHOR_TAG
@@ -287,6 +291,14 @@ def classify(doc: "Document") -> None:
     kinds.update({t: TABLE_COVER for t in cover_tables})
     kinds.update({t: TABLE_INTRO for t in intro_tables})
     doc.table_kinds = kinds
+
+
+def _prev_body_role(paras, i):
+    """바로 앞 본문 문단(표 안 문단·빈 줄 건너뜀)의 역할."""
+    for q in reversed(paras[:i]):
+        if q.cell is None and q.container == "body" and q.role != EMPTY:
+            return q.role
+    return None
 
 
 def table_kind(doc: "Document", tbl) -> str:

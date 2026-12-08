@@ -115,3 +115,22 @@ def test_name_line_needs_name_written_in_document(tmp_path):
     roles = [(q.text.strip(), q.role) for q in doc.paras
              if q.cell is None and q.text.strip() in ("홍길동", "들어가며")]
     assert roles == [("홍길동", "REFLECTION_NAME"), ("들어가며", "BODY"), ("홍길동", "REFLECTION_NAME")]
+
+
+def test_figure_caption_after_picture(tmp_path):
+    """그림 개체 문단 바로 다음 '그림 n.' 줄은 그림 설명(가운데·들여쓰기 0), 그림 없이 쓴 '그림 1.' 은 본문 [U] 2026-12-08."""
+    from conftest import PIC, SECTION, build_hwpx, p
+
+    pic = p(inner=PIC.format(ref="image1"))
+    extra = pic + p() + p("그림 1. 첫 화면", para=1) + p("그림 2. 그림 없이 쓴 줄", para=1)
+    doc = Document.open(build_hwpx(tmp_path / "s.hwpx", section=SECTION.replace(
+        p("느낀 점 본문입니다.", para=1), p("느낀 점 본문입니다.", para=1) + extra)))
+    roles = {q.text.strip(): q.role for q in doc.paras if q.text.strip()}
+    assert roles["그림 1. 첫 화면"] == "FIGURE_CAPTION"
+    assert roles["그림 2. 그림 없이 쓴 줄"] == "BODY"
+
+    from hra_text.rules.r04_align import expected_align
+    from hra_text.rules.r05_indent import expected_margins
+    cap = next(q for q in doc.paras if q.text.strip() == "그림 1. 첫 화면")
+    assert expected_align(doc, cap) == "CENTER"
+    assert expected_margins("FIGURE_CAPTION")["intent"] == 0.0

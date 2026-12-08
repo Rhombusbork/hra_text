@@ -54,6 +54,7 @@ EXPECTED = {
     "H4": (10, False),
     "REFLECTION_NAME": (None, None),  # 이름 줄은 받은 대로 [U] 2026-11-04
     "BODY": (10, False),
+    "FIGURE_CAPTION": (10, False),  # 그림 설명 [U] 2026-12-08
     "TABLE_CELL": (10, None),  # 표 안 진하게는 받은 대로 [U] 2026-11-03
     "AUTHOR_TAG": (None, None),  # 작성자 표기는 받은 대로 [U] 2026-11-03
 }
