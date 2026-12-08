@@ -60,6 +60,7 @@
 | `COVER_TABLE` | 표지 정보 표 | 셀 글자(공백 제거)에 소속/조원/발표자/담당교수/발표일 중 2개 이상이 있는 표 | [T] |
 | `H1` | 1단위 타이틀 | ① **1×1 표 안에 흰 글씨만 있는 문단** (템플릿의 검정 그라데이션 칸), 또는 ② `Ⅰ.`~`Ⅹ.`로 시작 | [T] |
 | `SOURCE` | 출처/참고자료 | `^\s*(사진\s*)?(출처|참고 자료|자료)\s*:` (표 안이어도 SOURCE) | [T][F][U] |
+| `FIGURE_CAPTION` | 그림 설명 | `^\s*그림\s*\d{1,3}\s*[.:：]\s*\S` (예: `그림 1. 첫 화면`) 이면서 바로 앞 글자·개체 문단(빈 줄 건너뜀)이 OBJECT [U] 2026-12-08 | [U] |
 | `TABLE_CELL` | 일반 표 안 문단 | 위에 해당하지 않는 표 셀 문단 | [D] |
 | `CATEGORY` | 분류 표시 | `■`로 시작 (■ 경영서 / ■ 기업실무 / ■ 고전명작). 두 번째 ■ 부터는 고전 "함께읽기용" 부분의 시작 | [T] |
 | `EMPTY` | 빈 줄 | 글자도 개체도 없음 | [F] |
@@ -119,6 +120,7 @@
 | BODY | **10pt** | **X (부분 강조도 해제)** |
 | TABLE_CELL | 10pt | **받은 대로** [U] 2026-11-03 |
 | SOURCE | 8pt | X |
+| FIGURE_CAPTION | 10pt | X |
 | AUTHOR_TAG | **받은 대로** [U] 2026-11-03 | **받은 대로** |
 
 - 처리 범위: 글자가 있는 런(공백 포함)만 바꾼다. 빈 줄(EMPTY)·개체 문단(OBJECT)·안내문(GUIDE)은 R03 대상이 아니다. **SOURCE는 R08이 처리**한다.
@@ -138,7 +140,7 @@
 
 | 역할 | 정렬 |
 |---|---|
-| COVER_TITLE, TOC_TITLE, TOC_ITEM, COVER_TABLE, READING_TITLE | 가운데 |
+| COVER_TITLE, TOC_TITLE, TOC_ITEM, COVER_TABLE, READING_TITLE, FIGURE_CAPTION | 가운데 |
 | SOURCE, READING_BYLINE | 오른쪽 |
 | AUTHOR_TAG, INTRO_TITLE, INTRO_IMAGE, REFLECTION_NAME | **받은 대로** [U] 2026-11-03 (이름 줄 2026-11-04) |
 | 그 외 전부 (H1~H4, BODY 등) | **양쪽** |
@@ -161,6 +163,7 @@
 | CATEGORY, COVER_*, TOC_*, H1, READING_TITLE, READING_BYLINE | 0 | 0 |
 | H2, H3, H4, BODY | **10pt** (`2000`) | 0 |
 | SOURCE | 0 | 0 |
+| FIGURE_CAPTION | 0 | 0 |
 | AUTHOR_TAG, INTRO_*, REFLECTION_NAME | **받은 대로** [U] 2026-11-03 (이름 줄 2026-11-04) | 받은 대로 |
 | OBJECT (표/그림 문단) | **0 (들여쓰기 없음)** | 0 |
 | TABLE_CELL | 0 | 0 |
@@ -364,6 +367,7 @@
 
 | 날짜 | 변경 | 관련 코드 |
 |---|---|---|
+| 2026-12-08 | 역할 FIGURE_CAPTION(그림 설명) 신설: 그림·표 개체 문단 바로 다음 `그림 n.` 줄 → R03 10pt 보통, R04 가운데, R05 들여쓰기 0 [U] | classify.py, rules/r03_size_bold.py, rules/r04_align.py, rules/r05_indent.py |
 | 2026-11-20 | R20 신설: ■ 분류 줄이 없고 첫 줄이 비어 있으면 파일 이름(고전·에세이·경영서·기업실무)으로 분류 글자를 넣음, 못 정하면 확인 메모. 합본 종류 판단도 같은 기준 [U] | rules/r20_category.py, rules/base.py, memo.py, memo_templates.py, report.py, merge/cli.py |
 | 2026-11-11 | R18: 4단위 추가(4단위 다음 4단위는 붙임), R18-f 본문 사이 — 둘 중 하나라도 3줄 이상이면 1줄(줄 수는 글자 폭으로 추정), 제목 묶음은 맨 위만 띄움 [U] | rules/r18_blank_above.py, layout.py |
 | 2026-11-11 | §4 저장 시 모든 문단의 레이아웃 캐시(linesegarray) 삭제 (고친 문단만 지우던 것 → 전부) [U] | hwpx/edit.py |
