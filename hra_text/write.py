@@ -68,6 +68,10 @@ def parse_manuscript(text: str):
         if s == "[/소개]":
             intro = None
             continue
+        m = re.match(r"^\[그림:\s*(.+?)\s*\|\s*(.+?)\s*\]$", s)
+        if m and intro is None:
+            blocks.append({"kind": "FIGURE", "images": [x.strip() for x in m[1].split(",")], "text": m[2]})
+            continue
         if s.startswith("> "):
             item = ("SRC", s[2:].strip())
         elif s.startswith("#### "):
@@ -140,6 +144,45 @@ def jpeg_size(data: bytes):
             return w, h
         i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
     raise ValueError("그림 크기를 읽지 못함")
+
+
+# 본문 그림 (글자처럼 취급). 고전 틀의 그림 개체와 같은 모양
+PIC_XML = (f'<hp:pic xmlns:hp="{HP}" xmlns:hc="{HC}" id="0" zOrder="0" numberingType="PICTURE" textWrap="TOP_AND_BOTTOM" '
+           'textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="0" reverse="0">'
+           '<hp:offset x="0" y="0"/><hp:orgSz width="0" height="0"/><hp:curSz width="0" height="0"/>'
+           '<hp:flip horizontal="0" vertical="0"/><hp:rotationInfo angle="0" centerX="0" centerY="0" rotateimage="1"/>'
+           '<hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/>'
+           '<hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/>'
+           '</hp:renderingInfo><hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="0" y="0"/><hc:pt2 x="0" y="0"/><hc:pt3 x="0" y="0"/>'
+           '</hp:imgRect><hp:imgClip left="0" right="0" top="0" bottom="0"/><hp:inMargin left="0" right="0" top="0" bottom="0"/>'
+           '<hp:imgDim dimwidth="0" dimheight="0"/><hc:img binaryItemIDRef="" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/>'
+           '<hp:effects/><hp:sz width="0" widthRelTo="ABSOLUTE" height="0" heightRelTo="ABSOLUTE" protect="0"/>'
+           '<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" '
+           'horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>'
+           '<hp:outMargin left="0" right="0" top="0" bottom="0"/><hp:shapeComment>그림입니다.</hp:shapeComment></hp:pic>')
+MM = 283.465  # hwp 단위 / mm
+FIG_PHONE_H_MM = 85   # 세로가 긴 그림(휴대폰 화면)은 높이
+FIG_WIDE_W_MM = 150   # 넓은 그림은 너비
+
+
+def size_pic(pic, iid, w, h, cw, ch):
+    """그림 개체의 크기·원본 크기·그림 id 를 맞춘다 (소개 표 그림과 본문 그림 공용)."""
+    ow, oh = w * 75, h * 75
+    pic.find(q("hp:orgSz")).attrib.update(dict(width=str(ow), height=str(oh)))
+    for tag in ("hp:curSz", "hp:sz"):
+        pic.find(q(tag)).attrib.update(dict(width=str(cw), height=str(ch)))
+    pic.find(q("hp:rotationInfo")).attrib.update(dict(centerX=str(cw // 2), centerY=str(ch // 2)))
+    pic.find(q("hp:renderingInfo")).find(q("hc:scaMatrix")).attrib.update(dict(
+        e1=f"{cw / ow:.6f}", e5=f"{ch / oh:.6f}"))
+    rect = pic.find(q("hp:imgRect"))
+    for name, (x, y) in zip(("pt0", "pt1", "pt2", "pt3"), ((0, 0), (ow, 0), (ow, oh), (0, oh))):
+        rect.find(q("hc:" + name)).attrib.update(dict(x=str(x), y=str(y)))
+    pic.find(q("hp:imgClip")).attrib.update(dict(left="0", right=str(ow), top="0", bottom=str(oh)))
+    pic.find(q("hp:imgDim")).attrib.update(dict(dimwidth=str(ow), dimheight=str(oh)))
+    pic.find(q("hc:img")).set("binaryItemIDRef", iid)
+    sc = pic.find(q("hp:shapeComment"))
+    if sc is not None:
+        sc.text = "그림입니다."
 
 
 # ---------------------------------------------------------------- 만들기
@@ -222,6 +265,26 @@ def build(template: Path, manuscript: Path, out: Path):
             manifest.remove(it)
             files.pop(it.get("href"), None)
     img_no = [0]
+    header = etree.fromstring(files["Contents/header.xml"])
+    center_pr = next((pp.get("id") for pp in header.iter("{http://www.hancom.co.kr/hwpml/2011/head}paraPr")
+                      if pp.find("{http://www.hancom.co.kr/hwpml/2011/head}align") is not None
+                      and pp.find("{http://www.hancom.co.kr/hwpml/2011/head}align").get("horizontal") == "CENTER"), None)
+
+    def add_image(path):
+        data = path.read_bytes()
+        w, h = jpeg_size(data)
+        img_no[0] += 1
+        iid = f"image{img_no[0]}"
+        ext = path.suffix.lower().lstrip(".")
+        href = f"BinData/{iid}.{ext}"
+        files[href] = data
+        it = etree.SubElement(manifest, q("opf:item"))
+        it.set("id", iid); it.set("href", href)
+        it.set("media-type", "image/jpeg" if ext in ("jpg", "jpeg") else "image/png")
+        it.set("isEmbeded", "1")
+        manifest.append(manifest.find(q("opf:item") + "[@id='settings']"))
+        return iid, w, h
+    fig_no = [0]
 
     def add(role, text=None):
         if role not in proto:   # 틀에 없는 역할(예: 기업실무 틀엔 출처 문단이 없음)은 본문을 복제 → hra-fix 가 서식을 맞춘다
@@ -252,37 +315,35 @@ def build(template: Path, manuscript: Path, out: Path):
                 set_para_text(x, t)
                 sub.append(x)
             # 그림 바꾸기
-            data = (base / b["image"]).read_bytes()
-            w, h = jpeg_size(data)
-            img_no[0] += 1
-            iid = f"image{img_no[0]}"
-            ext = Path(b["image"]).suffix.lower().lstrip(".")
-            href = f"BinData/{iid}.{ext}"
-            files[href] = data
-            it = etree.SubElement(manifest, q("opf:item"))
-            it.set("id", iid); it.set("href", href)
-            it.set("media-type", "image/jpeg" if ext in ("jpg", "jpeg") else "image/png")
-            it.set("isEmbeded", "1")
-            manifest.append(manifest.find(q("opf:item") + "[@id='settings']"))
+            iid, w, h = add_image(base / b["image"])
             pic = p.find(".//" + q("hp:pic"))
-            ow, oh = w * 75, h * 75
             cw = int(pic.find(q("hp:sz")).get("width"))
-            ch = round(cw * h / w)
-            pic.find(q("hp:orgSz")).attrib.update(dict(width=str(ow), height=str(oh)))
-            for tag in ("hp:curSz", "hp:sz"):
-                pic.find(q(tag)).attrib.update(dict(width=str(cw), height=str(ch)))
-            pic.find(q("hp:rotationInfo")).attrib.update(dict(centerX=str(cw // 2), centerY=str(ch // 2)))
-            pic.find(q("hp:renderingInfo")).find(q("hc:scaMatrix")).attrib.update(dict(
-                e1=f"{cw / ow:.6f}", e5=f"{ch / oh:.6f}"))
-            rect = pic.find(q("hp:imgRect"))
-            for name, (x, y) in zip(("pt0", "pt1", "pt2", "pt3"), ((0, 0), (ow, 0), (ow, oh), (0, oh))):
-                rect.find(q("hc:" + name)).attrib.update(dict(x=str(x), y=str(y)))
-            pic.find(q("hp:imgClip")).attrib.update(dict(left="0", right=str(ow), top="0", bottom=str(oh)))
-            pic.find(q("hp:imgDim")).attrib.update(dict(dimwidth=str(ow), dimheight=str(oh)))
-            pic.find(q("hc:img")).set("binaryItemIDRef", iid)
-            sc = pic.find(q("hp:shapeComment"))
-            if sc is not None:
-                sc.text = "그림입니다."
+            size_pic(pic, iid, w, h, cw, round(cw * h / w))
+        elif k == "FIGURE":
+            # 그림 문단(가운데, 글자처럼 취급한 그림 여러 장) + "그림 n. 설명" 문단
+            p = add("BODY", "")
+            if center_pr:
+                p.set("paraPrIDRef", center_pr)
+            run = p.find(q("hp:run"))
+            for x in list(run):
+                run.remove(x)
+            for n, name in enumerate(b["images"]):
+                iid, w, h = add_image(base / name)
+                if h / w > 1.3:
+                    ch = round(FIG_PHONE_H_MM * MM); cw = round(ch * w / h)
+                else:
+                    cw = round(FIG_WIDE_W_MM * MM); ch = round(cw * h / w)
+                if n:
+                    etree.SubElement(run, q("hp:t")).text = "  "
+                pic = etree.fromstring(PIC_XML)
+                pic.set("id", str(random.randint(10**9, 2 * 10**9)))
+                pic.set("instid", str(random.randint(10**8, 10**9)))
+                size_pic(pic, iid, w, h, cw, ch)
+                run.append(pic)
+            fig_no[0] += 1
+            cap = add("BODY", f"그림 {fig_no[0]}. {b['text']}")
+            if center_pr:
+                cap.set("paraPrIDRef", center_pr)
         elif k == "TABLE":
             if "TABLE" not in proto:
                 for row in b["rows"]:
