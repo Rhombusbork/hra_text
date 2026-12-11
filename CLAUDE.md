@@ -220,6 +220,7 @@ hra-merge 늦은파일… --insert 합본.hwpx [--at 3] [-o …]      # 3번 문
 ## 보고서 새로 쓰기 (hra-write)
 
 Claude 가 한글 보고서를 새로 쓸 때는 hwpx XML 을 직접 다루지 말고, **마크다운 원고 → `hra-write`(기존 수정본을 틀로 복제) → `hra-fix fix`** 순서로 한다(토큰 절약). 형식·순서는 [docs/WRITE.md](docs/WRITE.md). [U] 2026-11-17
+워드 제출본도 `hra-fix fix x.docx` 로 같은 길을 거쳐 교정된다(틀은 `틀/` 폴더, gitignore). [U] 2026-12-11
 
 ## 개발 명령
 ```bash
@@ -228,7 +229,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/pytest
 .venv/bin/hra-fix convert <hwp 파일|폴더> -o output   # hwp → hwpx (원본 유지)
 .venv/bin/hra-fix dump <hwp/hwpx 파일|폴더> [-o output]  # 문단별 역할·서식 표
-.venv/bin/hra-fix fix <hwp/hwpx 파일|폴더> [-o output] [--rules R01,R03] [--no-memo] [--author 이름]
+.venv/bin/hra-fix fix <hwp/hwpx/docx 파일|폴더> [-o output] [--rules R01,R03] [--no-memo] [--author 이름]
                                        # → <이름>_피드백.hwpx(메모) + <이름>_수정본.hwpx(메모 없음) + <이름>_변경내역.txt
 .venv/bin/hra-fix compare <우리 결과.hwpx> <사람 수정본>      # 서식 차이 요약
 .venv/bin/hra-merge <파일…> --cover <참고 합본.hwpx> [-o output/합본.hwpx] [--date …] [--order 목록.txt]  # 합본 (메모 제거)

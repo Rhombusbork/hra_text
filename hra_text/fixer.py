@@ -46,7 +46,7 @@ def output_paths(src: Path, out_dir: Path, *, unique: bool = False) -> tuple[Pat
 
 
 def fix_document(src: Path, out_dir: Path, *, author: str = "neoju", only: set[str] | None = None,
-                 memo: bool = True, unique: bool = False) -> FixResult:
+                 memo: bool = True, unique: bool = False, template: Path | None = None) -> FixResult:
     from .document import Document
     from .engine import run_rules
     from .hwpx.memo import strip_memos
@@ -57,7 +57,11 @@ def fix_document(src: Path, out_dir: Path, *, author: str = "neoju", only: set[s
     out_dir.mkdir(parents=True, exist_ok=True)
     feedback_path, clean_path, report_path = output_paths(src, out_dir, unique=unique)
     with tempfile.TemporaryDirectory(prefix="hra_fix_") as work:
-        doc = Document.open(src, work_dir=Path(work))
+        opened = src
+        if src.suffix.lower() == ".docx":  # 워드 → 틀로 hwpx 를 만든 뒤 똑같이 교정
+            from .docx import docx_to_hwpx
+            opened = docx_to_hwpx(src, Path(work) / (src.stem + ".hwpx"), Path(work) / "docx", template)
+        doc = Document.open(opened, work_dir=Path(work))
         changes = run_rules(doc, only)
         n_paras = len({id(c.para_el) for c in changes})
         memos = 0

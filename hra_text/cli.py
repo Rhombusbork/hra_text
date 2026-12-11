@@ -46,8 +46,9 @@ def _cmd_fix(args: argparse.Namespace) -> int:
     from .fixer import fix_document
 
     only = {r.strip().upper() for r in args.rules.split(",")} if args.rules else None
-    for src in _collect(args.inputs, ".hwp") + _collect(args.inputs, ".hwpx"):
-        r = fix_document(src, Path(args.output), author=args.author, only=only, memo=not args.no_memo)
+    for src in _collect(args.inputs, ".hwp") + _collect(args.inputs, ".hwpx") + _collect(args.inputs, ".docx"):
+        r = fix_document(src, Path(args.output), author=args.author, only=only, memo=not args.no_memo,
+                         template=args.template)
         names = " + ".join(p.name for p in (r.feedback, r.clean) if p is not None)
         print(f"OK   {src.name} -> {names}  (변경 {r.changes}건, 문단 {r.paragraphs}개, 메모 {r.memos}개)")
     return 0
@@ -90,7 +91,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=_cmd_dump)
 
     p = sub.add_parser("fix", help="양식에 맞게 수정: <이름>_피드백.hwpx(메모) + <이름>_수정본.hwpx(메모 없음) (원본 유지)")
-    p.add_argument("inputs", nargs="+", help="hwp/hwpx 파일 또는 폴더")
+    p.add_argument("inputs", nargs="+", help="hwp/hwpx/docx 파일 또는 폴더 (docx 는 틀로 hwpx 를 만든 뒤 교정)")
+    p.add_argument("--template", type=Path, help="docx 일 때 틀 hwpx (없으면 '틀/' 폴더에서 종류로 찾음)")
     p.add_argument("-o", "--output", default="output", help="출력 폴더 (기본: output)")
     p.add_argument("--rules", help="적용할 규칙만 (예: R01,R03). 기본: 구현된 전부")
     p.add_argument("--no-memo", action="store_true", help="메모 단 _피드백 파일은 만들지 않고 _수정본만")

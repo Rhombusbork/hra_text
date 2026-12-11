@@ -20,3 +20,4 @@ runtime/
 *.spec
 결과/
 input/
+*.docx

@@ -216,11 +216,12 @@ def build(template: Path, manuscript: Path, out: Path):
                 else "H4" if re.match(r"^[①-⑳]", txt) else "SRC" if txt.startswith("출처")
                 else "EMPTY" if not txt else "BODY")
         proto.setdefault(role, p)
-    for p in top[h1_idx + 1:]:
-        t = p.find(".//" + q("hp:tbl"))
-        if t is not None and int(t.get("rowCnt", "1")) >= 2 and int(t.get("colCnt", "1")) >= 2:
-            proto["TABLE"] = p
-            break
+    # 본문 표 본보기: 그림 없는 표를 먼저, 없으면 소개 표(그림은 build_table 에서 뺀다)
+    cands = [p for p in top[h1_idx + 1:] if (t := p.find(".//" + q("hp:tbl"))) is not None
+             and int(t.get("rowCnt", "1")) >= 2 and int(t.get("colCnt", "1")) >= 2]
+    cands.sort(key=lambda p: p.find(".//" + q("hp:pic")) is not None)
+    if cands:
+        proto["TABLE"] = cands[0]
     proto = {k: copy.deepcopy(v) for k, v in proto.items()}
 
     # 표지: 제목, 목차, 소속 표
@@ -392,6 +393,8 @@ def build_table(add, proto_para, rows):
             ps = tc.find(q("hp:subList")).findall(q("hp:p"))
             for x in ps[1:]:
                 tc.find(q("hp:subList")).remove(x)
+            for pic in list(ps[0].iter(q("hp:pic"))):  # 본보기 칸의 그림은 빼고 글자만
+                pic.getparent().remove(pic)
             set_para_text(ps[0], text)
             tc.find(q("hp:cellAddr")).attrib.update(dict(colAddr=str(ci), rowAddr=str(ri)))
             tc.find(q("hp:cellSpan")).attrib.update(dict(colSpan="1", rowSpan="1"))
