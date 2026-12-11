@@ -19,3 +19,4 @@ dist/
 runtime/
 *.spec
 결과/
+input/
