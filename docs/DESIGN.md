@@ -1,191 +1,209 @@
-# 설계·구현 기록 (hra_text)
+# Design and implementation record (hra_text)
 
-CLAUDE.md 에서 옮김 (2026-12-13). 구조·결정 이유·지난 계획. 규칙 자체는 FORMAT_RULES.md, 사용법은 사용법.md·WRITE.md.
+Moved from CLAUDE.md (2026-12-13). Architecture, reasons for decisions, past plans. The rules themselves: FORMAT_RULES.md; usage: 사용법.md, WRITE.md.
 
-## 샘플 분석 요약 (사용자가 직접 한 수정)
+---
+
+## Sample analysis (fixes the user made by hand)
 
 ### A. 기업실무: `…재제출 (1).hwp` → `…근로시간제 ).hwp`
-| 항목 | 수정 전 | 수정 후 | 규칙 |
+| Item | Before | After | Rule |
 |---|---|---|---|
-| 스타일 | 본문 / MS바탕글 / 제목 1 혼재 | 전부 바탕글 | R01 |
-| ■ 기업실무 | 10pt 보통 | 12pt 진하게 | R03 |
-| 왼쪽 여백 | 15pt (본문 스타일 문단 전체) | 0 | R05 |
-| 1단위(Ⅰ.) 들여쓰기 | 10pt | 0 | R05 |
-| 표지 영역 들여쓰기 | 10pt | 0 | R05 |
-| 표 안 글자 | 8.5pt | 10pt | R03 |
-| 표 안 문단 | 왼쪽 정렬, 위/아래 간격 1pt, 줄간격 110% | 양쪽, 0, 160% | R04 R06 |
-| 표지 정보 표 (셀 안 글자) | 오른쪽 정렬, MS바탕글 | 가운데, 바탕글 | R04 R14 |
-| 띄어쓰기 | 직종별유연근무제제안, 경영학과4학년 | 직종별 유연근무제 제안, 경영학과 4학년 | R11 |
-| 표지 빈 줄 배치 | — | 제목 위치 조정 | R14 |
+| Style | 본문 / MS바탕글 / 제목 1 mixed | all 바탕글 | R01 |
+| ■ 기업실무 | 10pt regular | 12pt bold | R03 |
+| Left margin | 15pt (all 본문-style paragraphs) | 0 | R05 |
+| Level-1 (Ⅰ.) indent | 10pt | 0 | R05 |
+| Cover-area indent | 10pt | 0 | R05 |
+| Table text | 8.5pt | 10pt | R03 |
+| Table paragraphs | left, 1pt before/after, 110% line spacing | justify, 0, 160% | R04 R06 |
+| Cover info table (cell text) | right-aligned, MS바탕글 | center, 바탕글 | R04 R14 |
+| Spacing | 직종별유연근무제제안, 경영학과4학년 | 직종별 유연근무제 제안, 경영학과 4학년 | R11 |
+| Cover blank lines | — | title position adjusted | R14 |
 
 ### B. 경영서: `…가이드).hwpx` → `…가이드)_피드백.hwpx`
-| 항목 | 수정 | 규칙 |
+| Item | Fix | Rule |
 |---|---|---|
-| 들여쓰기 5pt(`1000`) → 10pt(`2000`) | 자동 수정 대상 | R05 |
-| 메모: 사진 글자처럼 취급 | 메모 | R07 |
-| 메모: 너무 많이 띄어짐 → 한 줄만 | 메모 | R09(폐기: 빈 줄은 받은 대로) |
-| 메모: 출처 8pt | 메모 | R08 |
-| 메모: 문단 아래 간격 4pt 제거, 왼쪽/양쪽 정렬 혼재 → 양쪽 통일 | 메모 | R06 R04 |
-| 메모: 2단위·3단위 타이틀 붙여쓰기, 바탕글 아님 (Alt T / Alt C 안내) | 메모 | R09(폐기) R01 |
-| 메모: 10.5pt → 10pt | 메모 | R03 |
+| Indent 5pt (`1000`) → 10pt (`2000`) | auto-fix | R05 |
+| Memo: treat picture as char | memo | R07 |
+| Memo: too much spacing → one line only | memo | R09 (dropped: blank lines as received) |
+| Memo: source 8pt | memo | R08 |
+| Memo: remove 4pt space after; mixed left/justify → justify | memo | R06 R04 |
+| Memo: level-2/3 titles run together, not 바탕글 (Alt T / Alt C hints) | memo | R09 (dropped) R01 |
+| Memo: 10.5pt → 10pt | memo | R03 |
 
-피드백본에도 아직 남은 위반(프로그램이 추가로 잡아야 할 것): `MS바탕글`·`제목 1/2` 스타일, 10.5pt 본문 일부, 제목 앞 Calibri 공백, 문단 앞 스페이스 들여쓰기, `treatAsChar="0"` 개체 3개(책 소개 표 2, 그림 1), 6~9장 들여쓰기 0.
+Violations still left in the feedback version (the program should catch them too): `MS바탕글` and `제목 1/2` styles, some 10.5pt body, a Calibri space before titles,
+space-faked indents, 3 objects with `treatAsChar="0"` (2 book-intro tables, 1 picture), indent 0 in chapters 6~9.
 
-### C. 양식 템플릿 (경영서/기업실무/고전)
-템플릿 문단에 서식이 글자로 적혀 있음 → FORMAT_RULES R03~R08의 근거. 고전 양식은 "발표자용"과 "함께읽기용" 두 부분으로 되어 있음.
-
----
-
-## 처리 방식 결정: "역할 분류 → 규칙별 패스"
-
-검토한 방식:
-1. **줄(문단) 단위**: 문단마다 모든 서식을 검사하고 수정. 직관적이지만 규칙이 한 함수에 엉켜서 문서와 1:1 대응이 어렵고, 같은 위반 메모를 묶기 어렵다.
-2. **속성 단위 패스**: 바탕글 전체 검사 → 글꼴 전체 → 크기 전체 … 규칙과 1:1이라 관리가 쉽다. 하지만 "크기가 몇이어야 하는가"는 문단이 제목인지 본문인지에 따라 달라서, **각 패스가 역할 판별을 매번 따로** 하게 된다.
-3. **채택: 1단계 역할 분류 + 2단계 규칙별 패스**
-   - 1단계: 문서를 한 번 훑어 모든 문단에 역할(H1/H2/BODY/SOURCE…)을 붙인다. 이것이 핵심이고, `--dump`로 사람이 확인할 수 있게 한다.
-   - 2단계: FORMAT_RULES의 규칙마다 패스 하나 (R15 안내문 삭제 → R01 스타일 → R02 글꼴 → …). 각 패스는 역할표를 보고 기대값과 다르면 **즉시 XML을 고치고** `Change(rule_id, key, old, new, 문단)` 기록을 남긴다 (앞 패스의 결과를 뒤 패스가 보도록).
-   - 3단계: Change 기록을 문단별로 묶어 메모와 변경 내역 보고서를 만든다.
-   - 장점: 규칙 ↔ 코드 ↔ 메모가 1:1, 규칙 하나만 켜고 끄며 테스트 가능, 순서 의존(줄바꿈 문단 나누기 후 서식 규칙 등)을 명시적으로 관리.
-   - "넣어야 할 것"뿐 아니라 "**들어가면 안 되는 것**"도 같은 방식으로 처리한다: 각 패스는 역할별 기대값과 **다른 값은 무엇이든** 기대값으로 덮어쓴다(예: 아래 간격 4pt → 0, 본문 볼드 → 해제). 규칙에 없는 숨은 서식(기울임, 밑줄, 셀 음영 등)은 R13이 기본값으로 되돌린다.
-
-두 방식을 따로 만들어 비교할 필요는 없다고 판단해 별도 브랜치는 만들지 않는다.
-
-### 패스 순서 (의존성)
-```
-parse → classify(역할) → R15 안내문 삭제 → R16 쪽 번호 제거 → R20 빈 분류 줄 채우기 → R17 줄바꿈 문단 나누기 → R19 경영서 이름 순서 → R10 앞공백 → R11 띄어쓰기(텍스트)
-      → R07 개체(문단 분리 포함, 구조 변경이라 서식 규칙보다 먼저) → R01 스타일 → R02 글꼴
-      → R03 크기/볼드 → R13 기본값 복원 → R04 정렬 → R05 들여쓰기 → R06 간격 → R08 출처
-      → R18 제목 위·긴 본문 사이 빈 줄 → R14 표지/목차 → memo → save   # R09 빈 줄 정리는 폐기: 빈 줄은 지우지 않음 [U] 2026-11-06
-```
+### C. Templates (경영서/기업실무/고전)
+Template paragraphs spell out their formatting in text → basis of FORMAT_RULES R03~R08. The 고전 template has two parts, "발표자용" and "함께읽기용".
 
 ---
 
-## 아키텍처 (hwpx-xml 브랜치)
+## Processing approach: "classify roles → one pass per rule"
+
+Considered:
+1. **Per paragraph**: check and fix every format per paragraph. Intuitive, but rules tangle in one function, hard to map 1:1 to the doc, hard to group identical memos.
+2. **Per property pass**: all 바탕글 → all fonts → all sizes … 1:1 with rules and easy to maintain, but "what size should it be" depends on title vs body, so **each pass re-derives roles**.
+3. **Chosen: step 1 role classification + step 2 one pass per rule**
+   - Step 1: scan once and give every paragraph a role (H1/H2/BODY/SOURCE …). This is the core; `--dump` lets a human check it.
+   - Step 2: one pass per FORMAT_RULES rule (R15 guide text → R01 style → R02 font → …). Each pass reads the role table, **edits XML immediately** when the value differs,
+     and records `Change(rule_id, key, old, new, paragraph)` (later passes see earlier results).
+   - Step 3: group Change records per paragraph into memos and the change report.
+   - Pros: rule ↔ code ↔ memo 1:1, rules can be toggled for testing, order dependencies (split line breaks before formatting …) managed explicitly.
+   - "What must not be there" is handled the same way: each pass overwrites **any value** different from the role's expected value (e.g. 4pt after → 0, body bold → off).
+     Hidden formatting not covered by rules (italic, underline, cell shading …) is reset by R13.
+
+No separate branch to compare the approaches.
+
+### Pass order (dependencies)
+```
+parse → classify (roles) → R15 guide text → R16 page numbers → R20 fill empty category → R17 split line breaks → R19 경영서 name order → R10 leading spaces → R11 spacing (text)
+      → R07 objects (incl. paragraph split; structural, so before format rules) → R01 style → R02 font
+      → R03 size/bold → R13 restore defaults → R04 align → R05 indent → R06 spacing → R08 sources
+      → R18 blank line above titles / between long bodies → R14 cover/TOC → memo → save   # R09 blank-line cleanup dropped: blank lines never deleted [U] 2026-11-06
+```
+
+---
+
+## Architecture (hwpx-xml branch)
 
 ```
 hra_text/
   cli.py              # hra-fix convert | dump | fix | compare
-  convert.py          # hwp → hwpx (hwp2hwpx Java 라이브러리 호출)
-  document.py         # Document: 패키지 + header + 문단 목록(+역할), touched(수정 문단), save
-  engine.py           # run_rules: rules.base.ORDER 순서로 등록된 규칙 실행
-  compare.py          # 우리 결과 vs 사람이 고친 수정본: 글자로 문단 짝짓기 → 서식 비교
-  fixer.py            # fix_document: 한 파일 교정 → _피드백(메모) + _수정본(메모 없음) + _변경내역
+  convert.py          # hwp → hwpx (calls the hwp2hwpx Java library)
+  document.py         # Document: package + header + paragraph list (+roles), touched (edited paragraphs), save
+  engine.py           # run_rules: runs registered rules in rules.base.ORDER
+  compare.py          # our result vs the human-corrected version: pair paragraphs by text → compare formats
+  fixer.py            # fix_document: fix one file → _피드백 (memos) + _수정본 (no memos) + _변경내역
   hwpx/
-    package.py        # zip 열기/저장 (mimetype 무압축·첫 항목 유지, 나머지 그대로 보존)
-    header.py         # charPr/paraPr/style/font 레지스트리: "이 속성 조합의 ID 찾기/없으면 생성"
-    section.py        # 문단/런/표/그림 순회, 텍스트 범위 위치(path) 표현
-    edit.py           # 글자/문단 모양 바꾸기(derive → IDRef 교체), 레이아웃 캐시 삭제
-    memo.py           # fieldBegin(MEMO)/fieldEnd XML 삽입·제거(strip_memos), 번호·작성자·작성 시각
-  model.py            # Change (규칙이 남기는 변경 기록)
-  memo.py             # Change → 메모 계획(본문 문단당·표당 1개, 빈 줄 합침) → 문구(첫 회 전체/이후 짧게)
-  classify.py         # 역할 분류 (FORMAT_RULES §1)
+    package.py        # zip open/save (mimetype uncompressed and first, everything else preserved)
+    header.py         # charPr/paraPr/style/font registry: "find the ID of this property combination / create if missing"
+    section.py        # walk paragraphs/runs/tables/pictures, text-range positions (paths)
+    edit.py           # change char/para shape (derive → swap IDRef), delete layout cache
+    memo.py           # insert/remove fieldBegin(MEMO)/fieldEnd XML (strip_memos), number, author, time
+  model.py            # Change (record left by rules)
+  memo.py             # Change → memo plan (1 per body paragraph / table, blank lines merged) → text (full first time, short after)
+  classify.py         # role classification (FORMAT_RULES §1)
   rules/
-    __init__.py       # REGISTRY, register (r??_*.py 자동 로드)
-    base.py           # Rule(RULE_ID, NAME, apply(doc) -> list[Change]), ORDER(패스 순서)
-    r01_style.py … r20_category.py   # R12는 보류(FORMAT_RULES §6)
-    spacing_dict.tsv  # R11-b 교정 사전
-    memo_templates.py # FORMAT_RULES §2 메모 문구 (동기화 테스트 대상)
-  dump.py             # 문단별 역할·서식 표
-  layout.py           # 문단 줄 수 추정(글자 폭 기반, R18-f)
-  report.py           # 변경 내역 텍스트 보고서
+    __init__.py       # REGISTRY, register (auto-loads r??_*.py)
+    base.py           # Rule(RULE_ID, NAME, apply(doc) -> list[Change]), ORDER (pass order)
+    r01_style.py … r20_category.py   # R12 deferred (FORMAT_RULES §6)
+    spacing_dict.tsv  # R11-b correction dictionary
+    memo_templates.py # FORMAT_RULES §2 memo texts (checked by the sync test)
+  dump.py             # per-paragraph role/format table
+  layout.py           # paragraph line-count estimate (glyph widths, R18-f)
+  report.py           # change report text
 tests/
-  conftest.py         # 합성 hwpx fixture (개인정보 없음) 생성
-  test_package.py     # 열고 저장만 해도 내용 동일
+  conftest.py         # builds synthetic hwpx fixtures (no personal data)
+  test_package.py     # open and save leaves content identical
   test_header.py / test_classify.py / test_convert.py
-  test_rules.py       # 규칙 동작 + 로컬 샘플 회귀(우리 결과 vs 사용자 수정본, 알려진 수정 누락 목록 외 차이 0)
-  test_rules_sync.py  # FORMAT_RULES ↔ 코드 동기화 검사
+  test_rules.py       # rule behavior + local sample regression (our result vs user's version: 0 differences beyond the known-miss list)
+  test_rules_sync.py  # FORMAT_RULES ↔ code sync check
 ```
 
-### 핵심 구현 포인트
-- **charPr/paraPr는 공유 객체**: 한 문단의 크기를 바꾸려고 charPr를 직접 고치면 같은 ID를 쓰는 다른 곳도 바뀐다. 항상 "원래 속성 + 변경"으로 새 조합을 만들고 → 같은 조합이 이미 있으면 재사용, 없으면 header에 추가 → 런의 IDRef만 교체.
-- **linesegarray**: 레이아웃 캐시(줄 나눔 위치). 저장할 때 **모든 문단**의 `hp:linesegarray`를 제거한다 (한글이 열 때 다시 계산) [U] 2026-11-11 — 한글이 아닌 도구로 만든 파일은 캐시가 글자 수로 대충 적혀 있어(예: 61자마다) 고치지 않은 문단도 줄이 엉뚱하게 끊기고 띄어쓰기가 벌어져 보였다.
-- **메모 범위**: 텍스트 범위에 메모를 달려면 런을 분할해 fieldBegin/fieldEnd 컨트롤을 끼워 넣는다. 샘플 구조: `hp:ctrl > hp:fieldBegin[type=MEMO] > hp:parameters + hp:subList > hp:p` … `hp:ctrl > hp:fieldEnd[beginIDRef]`.
-- **문단 여백 단위**: `hh:paraPr`의 여백·줄간격은 `hp:switch` 안 `hp:case`(1pt=100)와 `hp:default`(1pt=200) 두 벌이 있다. 둘 다 같은 pt로 맞춰야 한다 (FORMAT_RULES §0 ※).
-- **텍스트 추출**: `hp:t` 안의 `hp:tab`/`hp:lineBreak` 뒤 tail 텍스트까지 읽는다.
-- **원본 보존**: 입력 파일은 절대 덮어쓰지 않는다.
-- **결과 두 개** [U] 2026-11-02: `{원본명}_피드백.hwpx`(메모, 확인용) + `{원본명}_수정본.hwpx`(메모 없음, 최종본·합본용) + `_변경내역.txt`. `hra_text/fixer.py`의 `fix_document`를 명령행·창·메일이 함께 쓴다 (메모를 단 뒤 저장 → 같은 문서에서 메모를 모두 지우고 저장).
-- **메모 정책**: 고친 것마다 메모 — 본문 문단 1개당 1개, 표 1개당 1개, 빈 줄은 다음 글자 문단 메모에 합침, 바로 앞 메모와 같은 수정이면 앞 메모에 `- 같은 수정: 아래 … n개`. **문구는 키워드 형식** [U] 2026-11-03: `수정사항` / `표 안 문단 n개 수정` / `표 수정` + `- 항목: 이전 → 새`. 상세는 FORMAT_RULES §3.
-- **표 위치**: 표 바깥 문단 정렬은 받은 대로 둔다. 표는 글자처럼 취급만 맞춘다 (R04·R07).
-- **표 안** [U] 2026-11-03: 글꼴·스타일·크기 10pt·문단 간격/줄 간격은 **맞추고**, 정렬·진하게·글자 색·셀 음영은 **받은 대로** (작성자에게 맡김). 책 소개 표는 '책 소개/저자 소개' 1단위 타이틀 아래 2×2 병합 표만.
-- **양식 안내문**: 템플릿의 붉은 글씨(`#FF0000`)는 지워야 할 안내문(R15). 반대로 H1 칸의 흰 글씨·검은 배경, 표지 표 항목명의 회색 글씨는 템플릿 디자인이라 유지(R13 예외).
+### Key implementation points
+- **charPr/paraPr are shared objects**: editing a charPr to resize one paragraph changes everything using that ID. Always build "original properties + change" as a new combination →
+  reuse an existing identical one or add it to the header → swap only the run's IDRef.
+- **linesegarray**: the layout cache (line-break positions). On save, remove `hp:linesegarray` from **every paragraph** (Hangul recomputes on open) [U] 2026-11-11 —
+  files made by non-Hangul tools have rough caches by character count (e.g. every 61 chars), so untouched paragraphs broke oddly and spacing widened.
+- **Memo ranges**: to put a memo on a text range, split runs and insert fieldBegin/fieldEnd controls. Sample structure:
+  `hp:ctrl > hp:fieldBegin[type=MEMO] > hp:parameters + hp:subList > hp:p` … `hp:ctrl > hp:fieldEnd[beginIDRef]`.
+- **Paragraph margin units**: `hh:paraPr` margins/line spacing exist twice, in `hp:switch` `hp:case` (1pt=100) and `hp:default` (1pt=200). Set both to the same pt (FORMAT_RULES §0 ※).
+- **Text extraction**: read the tail text after `hp:tab`/`hp:lineBreak` inside `hp:t` too.
+- **Keep the original**: never overwrite the input file.
+- **Two results** [U] 2026-11-02: `{원본명}_피드백.hwpx` (memos, for checking) + `{원본명}_수정본.hwpx` (no memos, final/merge) + `_변경내역.txt`.
+  `fix_document` in `hra_text/fixer.py` is shared by CLI, window and mail (save with memos → strip all memos from the same document → save).
+- **Memo policy**: a memo per fix — 1 per body paragraph, 1 per table, blank lines merged into the next text paragraph's memo, identical to the previous memo → `- 같은 수정: 아래 … n개` on it.
+  **Keyword wording** [U] 2026-11-03: `수정사항` / `표 안 문단 n개 수정` / `표 수정` + `- 항목: 이전 → 새`. Details in FORMAT_RULES §3.
+- **Table position**: alignment of the paragraph outside a table stays as received; tables only get treat-as-char (R04, R07).
+- **Inside tables** [U] 2026-11-03: font, style, size 10pt, paragraph/line spacing are **set**; alignment, bold, text color, cell shading stay **as received** (author's call).
+  Book-intro tables are only the 2×2 merged tables under a '책 소개/저자 소개' level-1 title.
+- **Template guide text**: red text (`#FF0000`) is guide text to delete (R15). White text on black in H1 cells and gray labels in the cover table are template design and stay (R13 exceptions).
 
-### R12 (쪽 나누기) — 보류
-사용자 요청으로 보류(FORMAT_RULES §6). WSL에는 한글의 조판 엔진이 없어 쪽 채움 비율을 추정해야 하므로, 재개 시 hwp-com 브랜치에서 한글의 실제 조판 결과를 쓰는 방식부터 검토한다.
+### R12 (page breaks) — deferred
+Deferred at the user's request (FORMAT_RULES §6). WSL has no Hangul layout engine, so page fill would have to be estimated; if resumed, first consider using Hangul's real layout on the hwp-com branch.
 
 ---
 
-## 구현 계획 (hwpx-xml)
+## Implementation plan (hwpx-xml)
 
-| 단계 | 작업 | 완료 기준 |
+| Step | Work | Done when |
 |---|---|---|
-| 0 | 환경: venv, `requirements.txt`, hwp2hwpx 빌드(`scripts/build_hwp2hwpx.sh`, Maven 없이 javac) | ✅ 2026-10-29 |
-| 1 | hwp→hwpx 변환 검증: 샘플 5종 변환, pyhwp로 읽은 원본과 문단 단위 비교(글자·스타일·크기·볼드·정렬·여백 모두 일치) → 한글에서 열림 확인(사용자) | 자동 비교 ✅ / 사용자 확인 대기 |
-| 2 | hwpx 입출력: 열고 그대로 저장 → 한글에서 열림 | ✅ test_package (실제 샘플 포함) |
-| 3 | header 레지스트리 + `hra-fix dump` (문단별 역할/스타일/크기/정렬 표) | ✅ |
-| 4 | 역할 분류기 (FORMAT_RULES §1) | 자동 테스트 ✅ / 샘플 역할표 사용자 확인 대기 |
-| 5 | R01~R08 서식 규칙 + `fix`/`compare` | ✅ 2026-10-29. 기업실무: 짝지은 512문단 중 차이는 전부 수정본 쪽 누락(표 안 왼쪽 정렬·MS바탕글·8.5pt, 출처 10pt 등). 재실행 시 변경 0건 |
-| 6 | 메모 삽입 + 묶기 | ✅ 2026-10-29 자동 테스트. 같은 수정 묶은 뒤 기업실무 90개·경영서 27개·고전 6개, fieldBegin/End 짝 모두 일치 / **한글에서 열림 확인 대기** |
-| 7 | R15 안내문 삭제, R16 쪽 번호, R09 빈 줄(줄이기만 — 2026-11-06 폐기), R10 앞 공백, R13 숨은 서식, R14 목차 대조 | ✅ 2026-10-29. 고전 템플릿 붉은 글씨 5곳 삭제, 경영서 피드백 메모의 빈 줄 지적 재현, 결과 재실행 시 변경·메모 0 |
-| 8 | R11 띄어쓰기(규칙·사전) | ✅ 2026-10-29. 기업실무 사용자 수정(직종별 유연근무제 제안, 경영학과 4학년, AI 시대 S2W의) 재현 + 붙은 글자 5건 사전 등록 |
-| 9 | **합본 제작** (`hra-merge`, 별도 프로그램) — 아래 "9단계 합본 계획" | ✅ 2026-10-29 자동 검사(참조·그림·필드·ID 이상 0, 메모 0) / **한글에서 열림 확인 대기** |
-| 10 | **배포**: 창 프로그램 `HRA_Tool.exe`(서식 교정·합본·메일 탭, exe에 끌어다 놓기, `--mail-check`) + 메일 자동 교정 `hra-mail`. GitHub Actions(windows-latest)에서 jlink Java + PyInstaller로 빌드 → Actions Artifacts. 사용법 [docs/사용법.md](docs/사용법.md) | ✅ 2026-11-02 윈도우 빌드 성공(테스트 통과, exe로 합성 문서 교정 점검 통과, 배포 파일 약 43MB) / **사용자 PC에서 실행 확인 대기** |
+| 0 | Environment: venv, `requirements.txt`, build hwp2hwpx (`scripts/build_hwp2hwpx.sh`, javac without Maven) | ✅ 2026-10-29 |
+| 1 | Verify hwp→hwpx: convert 5 samples, compare per paragraph with the original read by pyhwp (text, style, size, bold, align, margins all match) → opens in Hangul (user) | auto compare ✅ / user check pending |
+| 2 | hwpx I/O: open and save unchanged → opens in Hangul | ✅ test_package (real samples included) |
+| 3 | Header registry + `hra-fix dump` (per-paragraph role/style/size/align table) | ✅ |
+| 4 | Role classifier (FORMAT_RULES §1) | auto tests ✅ / sample role table user check pending |
+| 5 | R01~R08 format rules + `fix`/`compare` | ✅ 2026-10-29. 기업실무: of 512 paired paragraphs, all differences were misses in the user's version (left-aligned table text, MS바탕글, 8.5pt, 10pt sources …). Re-run: 0 changes |
+| 6 | Memo insertion + grouping | ✅ 2026-10-29 auto tests. After grouping: 기업실무 90, 경영서 27, 고전 6; all fieldBegin/End pairs match / **opening in Hangul pending** |
+| 7 | R15 guide text, R16 page numbers, R09 blank lines (reduce only — dropped 2026-11-06), R10 leading spaces, R13 hidden format, R14 TOC check | ✅ 2026-10-29. 5 red guide spots deleted in the 고전 template, 경영서 feedback's blank-line remark reproduced, re-run: 0 changes/memos |
+| 8 | R11 spacing (rules + dictionary) | ✅ 2026-10-29. Reproduces the user's 기업실무 fixes (직종별 유연근무제 제안, 경영학과 4학년, AI 시대 S2W의) + 5 run-together words in the dictionary |
+| 9 | **Merged volume** (`hra-merge`, separate program) — see "Step 9 merge plan" | ✅ 2026-10-29 auto checks (references, pictures, fields, IDs: 0 problems, 0 memos) / **opening in Hangul pending** |
+| 10 | **Release**: window app `HRA_Tool.exe` (format fix / merge / mail tabs, drag onto exe, `--mail-check`) + mail auto-fix `hra-mail`. Built in GitHub Actions (windows-latest) with jlink Java + PyInstaller → Actions Artifacts. Usage [docs/사용법.md](사용법.md) | ✅ 2026-11-02 Windows build OK (tests pass, exe fixed a synthetic doc, package ≈ 43MB) / **run on the user's PC pending** |
 
-## 9단계 합본 계획 (2026-10-29, 계획만 — 사용자 결정 반영)
+## Step 9 merge plan (2026-10-29 — user decisions applied)
 
-참고 합본: `텍스트20261024 (1).hwpx` (로컬, 커밋 안 함). 분석 결과:
-- **구역 0 = 표지**: 그림 2개 + `HRA 20기` + `2026.10.24.(토)` + 그림. (쪽 번호 컨트롤이 `BOTTOM_CENTER`로 들어 있으나 표지 그대로 복사하므로 건드리지 않음)
-- **구역 1 첫 쪽 = 일정표**: 머리 칸(`HRA 20기` + 날짜) + `■ 고전 명작 (9:00~12:00)` 도서명/분류/발표자 표, `■ 특강 (13:00~14:00)` 한 줄, `■ 경영서 리뷰 (14:00~)` 도서명/발표자 표, `■ 케이스 스터디 (~18:00)` 제목/발표자 표.
-- 그 뒤로 **제출 문서가 통째로**(각자의 ■ 분류·표지 제목·목차·소속 표 포함), **문서마다 쪽 나누기**로 시작. 문서 안의 원래 쪽 나누기도 유지.
-- 본문 구역의 쪽 번호는 `pos="NONE"`(쪽 번호 없음). 합본에 쪽 번호를 새로 넣지 않는다.
-- 합본 속 서식은 우리 규칙과 대체로 일치 (본문 960/978 들여쓰기 10, H2~H4 전부 10, 표 안 전부 0).
+Reference volume: `텍스트20261024 (1).hwpx` (local, not committed). Analysis:
+- **Section 0 = cover**: 2 pictures + `HRA 20기` + `2026.10.24.(토)` + a picture. (It has a `BOTTOM_CENTER` page-number control, but the cover is copied as is, so untouched.)
+- **Section 1, first page = schedule**: header cell (`HRA 20기` + date) + `■ 고전 명작 (9:00~12:00)` title/category/presenter table, one line `■ 특강 (13:00~14:00)`,
+  `■ 경영서 리뷰 (14:00~)` title/presenter table, `■ 케이스 스터디 (~18:00)` title/presenter table.
+- Then **each submitted document whole** (its ■ category, cover title, TOC, affiliation table), **each starting with a page break**. Page breaks inside documents stay.
+- Body sections use page number `pos="NONE"` (none). The merge adds no page numbers.
+- Formatting inside the volume mostly matches our rules (body 960/978 indent 10, all H2~H4 10, all table cells 0).
 
-### 사용자 결정 [U] 2026-10-29
-- **합본 제작은 별도 프로그램** `hra-merge` (서식 교정 `hra-fix`와 분리, hwpx 처리 코드만 공유).
-- 작업 흐름: 제출본을 **하나씩** `hra-fix fix` → `_피드백`으로 확인, 필요하면 `_수정본`을 직접 마무리 → 확인된 **`_수정본`** 파일들을 `hra-merge`로 합친다. `hra-merge`는 서식 교정을 하지 않는다.
-- 합칠 때 **메모는 모두 뺀다**.
-- 일정표: 참고 합본의 일정표를 **그대로 넣은 뒤, 입력받은 내용으로 자동으로 고친다**.
-- 결과는 **hwpx**로 충분.
+### User decisions [U] 2026-10-29
+- **Merging is a separate program** `hra-merge` (separate from `hra-fix`, sharing only hwpx code).
+- Flow: run `hra-fix fix` on submissions **one by one** → check `_피드백`, finish `_수정본` by hand if needed → merge the checked **`_수정본`** files with `hra-merge`. `hra-merge` does no formatting.
+- **All memos are removed** when merging.
+- Schedule: insert the reference volume's schedule **as is, then auto-edit it from the inputs**.
+- Output **hwpx** is enough.
 
-### 입력 (구현) — 일단 적게 채우는 방향 [U] 2026-10-29
+### Input (implemented) — minimal filling for now [U] 2026-10-29
 ```
 hra-merge 파일1 파일2 … --cover 참고합본.hwpx [-o output/합본.hwpx] [--date "2026.11.07.(토)"]
-hra-merge --order 합본순서.txt --cover 참고합본.hwpx      # 한 줄에 파일 하나, # 주석
-hra-merge 폴더 --cover …                                  # 폴더면 종류(고전·에세이·경영서·기업실무) → 파일 이름 순
-hra-merge --list 합본.hwpx                                 # 이미 만든 합본 속 문서 목록(번호)
-hra-merge 늦은파일… --insert 합본.hwpx [--at 3] [-o …]      # 3번 문서 앞에 끼워 넣기 (없으면 맨 뒤)
+hra-merge --order 합본순서.txt --cover 참고합본.hwpx      # one file per line, # comments
+hra-merge 폴더 --cover …                                  # folder → by type (고전·에세이·경영서·기업실무) → filename order
+hra-merge --list 합본.hwpx                                 # list documents in an existing volume (numbered)
+hra-merge 늦은파일… --insert 합본.hwpx [--at 3] [-o …]      # insert before document 3 (end if omitted)
 ```
-- 순서: 적은 순서 그대로 (프로그램은 순서를 모르므로 사용자가 정함).
-- 날짜: `--date`로 표지·일정표 머리 칸 날짜를 바꾼다. 없으면 `20  .   .   .(  )` 빈칸.
-- 일정표: **도서명(제목) 칸만** 채운다 — 고전 문서의 표지 제목(에세이 제외), 경영서 표지 제목, 기업실무 표지 제목. **발표자 칸·특강 내용은 비운다.**
-- 해당 문서가 없는 세션(예: 경영서·기업실무가 없는 날)은 세션째 지운다. 특강은 늘 둔다.
-- 참고 합본의 옛 문서와 그 그림은 지운다. 표지 그림은 둔다.
-- 일정표 세부 입력(발표자·분류 등)은 필요해지면 나중에 설정 파일로 확장.
-- **이미 채운 표지** [U] 2026-11-20: `--cover` 가 표지·일정표만 있는 파일(일정표 뒤에 옛 문서 없음, 예: `HRA 20기 텍스트 표지.hwpx`)이면 발표자·특강까지 채운 것으로 보고 일정표를 **받은 그대로** 둔다. 날짜도 `--date` 를 줄 때만 바꾼다. 지난 합본을 주면 위처럼 도서명만 새로 채운다.
+- Order: as given (the program can't know the order; the user decides).
+- Date: `--date` changes the date on the cover and the schedule header cell. Without it: blanks `20  .   .   .(  )`.
+- Schedule: fill **only the title cells** — 고전 documents' cover titles (essays excluded), 경영서 cover titles, 기업실무 cover titles. **Presenter cells and the talk stay empty.**
+- Sessions without documents (e.g. no 경영서/기업실무 that day) are deleted whole. The talk always stays.
+- Old documents and their pictures from the reference volume are deleted. Cover pictures stay.
+- Detailed schedule input (presenters, categories …) can later move to a config file.
+- **Already-filled cover** [U] 2026-11-20: if `--cover` is a file with only cover + schedule (no old documents after it, e.g. `HRA 20기 텍스트 표지.hwpx`), treat presenters/talk as filled and
+  leave the schedule **as received**. The date changes only with `--date`. Given a past volume, only titles are refilled as above.
+- **Inserting into an existing volume** [U] 2026-11-20 (late submissions): in the volume's body section, a **page break + `■` category line** paragraph marks a document start
+  (schedule ■ session lines have no page break). `--list` shows numbers, categories and cover titles; `--at N` inserts before document N. Import is as in merging (memos removed etc.);
+  cover, schedule and manual edits in Hangul stay. Output `합본이름_추가.hwpx` (the given volume isn't overwritten). Window: "합본에 끼워 넣기" tab.
+  In the merge tab list, adding files with a row selected inserts them before that row.
 
-- **이미 만든 합본에 끼워 넣기** [U] 2026-11-20 (늦게 온 제출본): 합본 본문 구역에서 **쪽 나누기 + `■` 분류 줄** 문단을 문서 시작으로 본다(일정표의 ■ 세션 줄은 쪽 나누기 없음). `--list` 로 번호·분류·표지 제목을 보여 주고, `--at N` 이면 N번 문서 앞에 넣는다. 가져오기는 합칠 때와 같고(메모 제거 등), 표지·일정표와 한글에서 손으로 고친 내용은 그대로 둔다. 결과는 `합본이름_추가.hwpx`(받은 합본은 덮어쓰지 않음). 창: "합본에 끼워 넣기" 탭. 합본 탭 목록은 줄을 고른 채 파일을 추가하면 그 줄 앞에 들어간다.
+### Implementation (hra_text/merge/)
+- `cli.py` entry `hra-merge` · `core.py` keep schedule only, import pictures, import bodies · `headermap.py` renumber header IDs (reuse identical canonical forms, styles by name) ·
+  `schedule.py` date, titles, session deletion · `insert.py` document list and insertion for existing volumes · `verify.py` reference checks (header IDs, pictures, field pairs, duplicate object IDs)
 
-### 구현 (hra_text/merge/)
-- `cli.py` 진입점 `hra-merge` · `core.py` 일정표만 남기기·그림 가져오기·본문 가져오기 · `headermap.py` header ID 다시 매기기(정규형 같으면 재사용, 스타일은 이름으로) · `schedule.py` 날짜·도서명·세션 삭제 · `insert.py` 만든 합본의 문서 목록·끼워 넣기 · `verify.py` 참조 검사(header ID, 그림, 필드 짝, 개체 ID 중복)
+### Hard parts of merging hwpx — all implemented
+1. **Renumber header IDs**: each document numbers charPr/paraPr/style/borderFill/font/numbering/bullet/tabPr separately. Map imported IDs onto the volume's header (reuse identical canonical forms — generalizes the existing `derive` comparison).
+2. **Pictures (BinData)**: copy picture files with non-colliding names, fix the `content.hpf` list and `hc:img@binaryItemIDRef`.
+3. **Section definitions**: drop `hp:secPr`, `hp:colPr` and page-number controls from the imported first paragraph; follow the volume's body section settings.
+4. **Unique IDs**: renumber table/picture `id`, field `id/fieldid`, `zOrder` so they don't collide in the volume.
+5. **Layout cache**: delete `hp:linesegarray` of imported paragraphs (Hangul recomputes).
+6. **Memo removal**: delete MEMO fields (fieldBegin~fieldEnd controls) on import. Text stays.
+7. **Schedule auto-edit**: replace date text; per-session table rows added/removed, cells merged, text filled.
 
-### 구현 과제 (hwpx 합치기에서 어려운 부분) — 모두 구현됨
-1. **header ID 다시 매기기**: 문서마다 charPr/paraPr/style/borderFill/font/numbering/bullet/tabPr ID가 따로 매겨져 있다. 가져오는 문서의 ID를 합본 header 기준으로 바꾼다 (같은 정규형이면 재사용 — 이미 있는 `derive` 정규형 비교를 일반화).
-2. **그림(BinData)**: 그림 파일을 복사하고 이름이 겹치지 않게 바꾼 뒤 `content.hpf` 목록과 `hc:img@binaryItemIDRef`를 고친다.
-3. **구역 정의**: 가져오는 문서 첫 문단의 `hp:secPr`·`hp:colPr`·쪽 번호 컨트롤은 빼고 합본 본문 구역 설정을 따른다.
-4. **고유 ID**: 표·그림 `id`, 필드 `id/fieldid`, `zOrder`를 합본 안에서 겹치지 않게 다시 매긴다.
-5. **레이아웃 캐시**: 가져온 문단의 `hp:linesegarray`를 지운다 (한글이 다시 계산).
-6. **메모 제거**: 가져올 때 MEMO 필드(fieldBegin~fieldEnd 컨트롤)를 지운다. 글자는 그대로.
-7. **일정표 자동 수정**: 날짜 글자 바꾸기, 세션별 표의 행 추가/삭제·칸 병합·글자 채우기.
+### Verification
+- Merging the same documents in the same order as the reference volume gives the same paragraph text order (extends `compare`).
+- Picture count, page-break count, 0 memos, reopen-and-save doesn't break.
+- The user opens it in Hangul.
 
-### 검증
-- 참고 합본과 같은 문서·순서로 합쳤을 때 문단 글자 순서가 참고 합본과 같은지 (`compare` 확장).
-- 그림 수·쪽 나누기 수, 메모 0개, 다시 열고 저장해도 깨지지 않는지.
-- 사용자가 한글에서 열어 확인.
-
-## 10단계 배포·메일 구조 (2026-10-29)
-- `hra_text/paths.py`: 개발 폴더/배포판 경로. 배포판은 `HRA_Tool/runtime/bin/java.exe`(jlink, java.base+java.xml), `_internal/vendor/hwp2hwpx-cli.jar`.
-- `hra_text/gui.py`: tkinter 창(서식 교정 / 합본(▲▼ 순서, 참고 합본 기억) / 메일). 인수로 파일을 주면 창 없이 교정(exe에 끌어다 놓기), `--mail-check`는 창 없이 메일 한 번 확인(작업 스케줄러용). `HRA_NO_DIALOG=1`이면 알림 창 없이(빌드 점검용).
-- `hra_text/mail.py` (`hra-mail setup|check|watch`): 네이버 IMAP(imap.naver.com:993, 앱 비밀번호), 읽기 전용(BODY.PEEK), UID 상태 파일로 중복 방지, 첫 실행은 오늘 메일부터, **답장 안 함**. 첨부 → `받은파일/날짜/`, 결과 → `결과/날짜/`, `처리기록.csv`. 설정·상태는 `%APPDATA%/HRA보고서도구/` (저장소 밖).
-- 표지 양식(참고 합본)은 배포판에 넣지 않는다(공개 저장소). 사용자가 한 번 골라 두면 기억.
-- `rules/__init__.py`의 `RULE_MODULES` 고정 목록: 배포판에서 규칙 모듈 자동 찾기가 안 될 때 대비. 규칙 파일 추가 시 함께 갱신(테스트가 검사).
-- exe 오류 처리: `packaging/hra_tool.py`가 모든 오류를 `%APPDATA%/HRA보고서도구/error.log`에 남긴다 (창 프로그램은 처리 안 된 오류가 나면 오류 창을 띄우고 멈추므로). 콘솔 출력은 `_echo`로 인코딩 오류 없이.
-- 빌드: `.github/workflows/windows-build.yml` — hwp2hwpx 빌드 → 테스트 → jlink → PyInstaller → exe로 합성 문서 교정 점검 → Artifacts 업로드. (자동 공개 배포 안 함)
+## Step 10 release and mail structure (2026-10-29)
+- `hra_text/paths.py`: dev folder vs release paths. Release: `HRA_Tool/runtime/bin/java.exe` (jlink, java.base + java.xml), `_internal/vendor/hwp2hwpx-cli.jar`.
+- `hra_text/gui.py`: tkinter window (format fix / merge (▲▼ order, remembers reference volume) / mail). Given files as arguments it fixes without a window (drag onto exe);
+  `--mail-check` checks mail once without a window (for Task Scheduler). `HRA_NO_DIALOG=1` = no dialogs (build checks).
+- `hra_text/mail.py` (`hra-mail setup|check|watch`): Naver IMAP (imap.naver.com:993, app password), read-only (BODY.PEEK), UID state file against duplicates, first run starts from today's mail,
+  **never replies**. Attachments → `받은파일/날짜/`, results → `결과/날짜/`, `처리기록.csv`. Settings/state in `%APPDATA%/HRA보고서도구/` (outside the repo).
+- The cover template (reference volume) isn't bundled (public repo). The user picks it once; it's remembered.
+- `RULE_MODULES` fixed list in `rules/__init__.py`: fallback when auto-discovery fails in the release. Update it when adding rule files (a test checks).
+- exe error handling: `packaging/hra_tool.py` logs every error to `%APPDATA%/HRA보고서도구/error.log` (a windowed app stops with an error dialog on unhandled errors). Console output via `_echo` without encoding errors.
+- Build: `.github/workflows/windows-build.yml` — build hwp2hwpx → tests → jlink → PyInstaller → exe fixes a synthetic doc → upload Artifacts. (No automatic public release.)
