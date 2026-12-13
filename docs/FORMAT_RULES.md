@@ -1,113 +1,114 @@
-# HRA 보고서 서식 규칙 (FORMAT_RULES)
+# HRA report formatting rules (FORMAT_RULES)
 
-이 문서는 프로그램이 **무엇을 검사하고, 어떻게 고치고, 어떤 메모를 다는지**를 정의하는 단일 기준(Single Source of Truth)이다.
-코드는 이 문서를 따른다. 규칙을 바꾸려면 **이 문서를 먼저 고치고** 코드를 고친다. (자세한 절차: [CLAUDE.md](../CLAUDE.md) "문서-코드 동기화 규칙")
+This document is the single source of truth for **what the program checks, how it fixes it, and which memo it leaves**.
+Code follows this document. To change a rule, **edit this document first**, then the code (procedure: [CLAUDE.md](../CLAUDE.md) "Always").
+Memo texts, Korean patterns and role IDs are output/code literals — keep them verbatim.
 
-- 근거 표기: `[T]` 양식 템플릿(HRA20_0조-경영서/기업실무, HRA20_OOO-고전), `[F]` 사용자 피드백 메모(경영서 _피드백.hwpx), `[D]` 사용자 수정 전후 비교(기업실무 재제출→최종), `[U]` 사용자 직접 지시
-- 상태: `계획` → `구현` → `검증`(샘플 회귀 테스트 통과). 상태는 **hwpx-xml 브랜치 구현 기준**이다.
-- 규칙 ID는 재사용하지 않는다. 폐기/보류된 규칙은 §5로 옮긴다.
+- Evidence tags: `[T]` template (HRA20_0조-경영서/기업실무, HRA20_OOO-고전), `[F]` user feedback memos (경영서 _피드백.hwpx), `[D]` user before/after diff (기업실무 재제출→최종), `[U]` direct user instruction
+- Status (`상태:`): `계획` (planned) → `구현` (implemented) → `검증` (verified, sample regression passes). Status refers to the **hwpx-xml branch implementation**. The test reads these Korean values.
+- Rule IDs are never reused. Dropped/deferred rules move to §6.
 
 ---
 
-## 0. 용어 정리
+## 0. Terms
 
-| 용어 (한글 프로그램) | 단축키 | 의미 | HWPX XML 위치 |
+| Term (Hangul program) | Shortcut | Meaning | HWPX XML location |
 |---|---|---|---|
-| **스타일** | F6 | 글자 모양 + 문단 모양을 묶어 이름 붙인 것. "바탕글"은 **스타일 이름**이다 | `hp:p@styleIDRef` → `header.xml hh:style@name` |
-| **글자 모양** | Alt+L | 글꼴, 글자 크기, 진하게(볼드), 글자 색 등 | `hp:run@charPrIDRef` → `hh:charPr` |
-| └ 글꼴 | | 맑은 고딕 등 | `hh:charPr/hh:fontRef@hangul,latin,...` → `hh:fontface/hh:font@face` |
-| └ 글자 크기 | | pt × 100 (10pt = `1000`) | `hh:charPr@height` |
-| └ 진하게 | Ctrl+B | | `hh:charPr/hh:bold` 요소 존재 여부 |
-| └ 글자 색 | | | `hh:charPr@textColor` |
-| **문단 모양** | Alt+T | 정렬, 들여쓰기, 여백, 문단 위/아래 간격, 줄 간격 | `hp:p@paraPrIDRef` → `hh:paraPr` |
-| └ 정렬 | | 양쪽/왼쪽/가운데/오른쪽 | `hh:paraPr/hh:align@horizontal` = `JUSTIFY`/`LEFT`/`CENTER`/`RIGHT` |
-| └ 들여쓰기(첫 줄) | | 단위 주의(아래 ※) | `hh:margin/hc:intent@value` |
-| └ 왼쪽/오른쪽 여백 | | 단위 주의(아래 ※) | `hc:left`, `hc:right` |
-| └ 문단 위/아래 간격 | | 단위 주의(아래 ※) | `hc:prev`, `hc:next` |
-| └ 줄 간격 | | % | `hh:lineSpacing@type="PERCENT" @value` |
-| **셀 음영(배경)** | 표 > 셀 테두리/배경 (L) | 표 칸의 배경색 | `hp:tc@borderFillIDRef` → `hh:borderFill/hc:fillBrush` |
-| **머리행** | | 표의 첫 줄(제목 줄). 예: "배경 / 제도의 목적" | `hp:tbl/hp:tr[1]` |
-| **글자처럼 취급** | 개체 속성 | 표/그림이 글자 한 개처럼 줄 안에 놓이게 하는 옵션 | `hp:tbl/hp:pos@treatAsChar`, `hp:pic/hp:pos@treatAsChar` = `1` |
-| **쪽 번호** | 쪽 > 쪽 번호 매기기 | | `hp:ctrl/hp:pageNum`, 머리말/꼬리말 안 `hp:autoNum[@numType=PAGE]` |
-| **메모** | 입력 > 메모 | 본문 범위에 다는 코멘트 | `hp:ctrl/hp:fieldBegin@type="MEMO"` … `hp:fieldEnd` |
+| **스타일** (style) | F6 | Named bundle of char + para shape. "바탕글" is a **style name** | `hp:p@styleIDRef` → `header.xml hh:style@name` |
+| **글자 모양** (char shape) | Alt+L | Font, size, bold, color … | `hp:run@charPrIDRef` → `hh:charPr` |
+| └ font | | 맑은 고딕 etc. | `hh:charPr/hh:fontRef@hangul,latin,...` → `hh:fontface/hh:font@face` |
+| └ size | | pt × 100 (10pt = `1000`) | `hh:charPr@height` |
+| └ bold | Ctrl+B | | presence of `hh:charPr/hh:bold` |
+| └ color | | | `hh:charPr@textColor` |
+| **문단 모양** (para shape) | Alt+T | Alignment, indent, margins, space before/after, line spacing | `hp:p@paraPrIDRef` → `hh:paraPr` |
+| └ alignment | | justify/left/center/right | `hh:paraPr/hh:align@horizontal` = `JUSTIFY`/`LEFT`/`CENTER`/`RIGHT` |
+| └ first-line indent | | mind the unit (※ below) | `hh:margin/hc:intent@value` |
+| └ left/right margin | | mind the unit (※ below) | `hc:left`, `hc:right` |
+| └ space before/after | | mind the unit (※ below) | `hc:prev`, `hc:next` |
+| └ line spacing | | % | `hh:lineSpacing@type="PERCENT" @value` |
+| **셀 음영** (cell shading) | 표 > 셀 테두리/배경 (L) | Table cell background | `hp:tc@borderFillIDRef` → `hh:borderFill/hc:fillBrush` |
+| **머리행** (header row) | | First row of a table, e.g. "배경 / 제도의 목적" | `hp:tbl/hp:tr[1]` |
+| **글자처럼 취급** (treat as char) | object properties | Table/picture sits inline like one character | `hp:tbl/hp:pos@treatAsChar`, `hp:pic/hp:pos@treatAsChar` = `1` |
+| **쪽 번호** (page number) | 쪽 > 쪽 번호 매기기 | | `hp:ctrl/hp:pageNum`, `hp:autoNum[@numType=PAGE]` in header/footer |
+| **메모** (memo) | 입력 > 메모 | Comment on a text range | `hp:ctrl/hp:fieldBegin@type="MEMO"` … `hp:fieldEnd` |
 
-> ※ **문단 여백·간격 단위 (샘플·hwp2hwpx 소스로 확인)**: `hh:paraPr`의 여백은 두 형태로 저장된다.
-> - `hp:switch/hp:case[@required-namespace=".../HwpUnitChar"]/hh:margin` — **1pt = 100** (10pt = `1000`). 최신 한글이 읽는 값. `unit="CHAR"`면 글자 단위.
-> - `hp:switch/hp:default/hh:margin` 또는 switch 없이 바로 있는 `hh:margin` — **1pt = 200** (10pt = `2000`). 피드백본(한글 저장)이 이 형태.
-> - 줄 간격도 같은 구조(`hp:case`와 `hp:default`의 `hh:lineSpacing`). 수정할 때는 **두 형태를 모두** 같은 pt 값으로 맞춘다.
+> ※ **Paragraph margin/spacing units (confirmed from samples and hwp2hwpx source)**: `hh:paraPr` margins are stored in two forms.
+> - `hp:switch/hp:case[@required-namespace=".../HwpUnitChar"]/hh:margin` — **1pt = 100** (10pt = `1000`). What current Hangul reads. `unit="CHAR"` = character units.
+> - `hp:switch/hp:default/hh:margin`, or a bare `hh:margin` without switch — **1pt = 200** (10pt = `2000`). Feedback files (saved by Hangul) use this.
+> - Line spacing has the same structure (`hh:lineSpacing` in `hp:case` and `hp:default`). When fixing, set **both forms** to the same pt value.
 >
-> ※ **텍스트 추출**: `hp:t` 안에 `hp:tab`, `hp:lineBreak` 같은 요소가 끼어 있을 수 있다. 글자를 읽을 때 각 요소의 tail 텍스트까지 포함한다.
+> ※ **Text extraction**: `hp:t` may contain elements like `hp:tab`, `hp:lineBreak`. Include each element's tail text when reading.
 
-> 예: "출처는 **바탕글 스타일**, **글꼴** 맑은 고딕, **글자 크기** 8pt, **정렬** 오른쪽"
+> Example: "출처는 **바탕글 스타일**, **글꼴** 맑은 고딕, **글자 크기** 8pt, **정렬** 오른쪽"
 
 ---
 
-## 1. 문단 역할(Role) 분류
+## 1. Paragraph role classification
 
-모든 규칙은 "이 문단이 무엇인가"에 따라 기대값이 다르다. 먼저 역할을 분류한다. 구현: `hra_text/classify.py` (역할 ID 상수는 이 표와 같아야 한다).
-`hra-fix dump <파일>` 로 문단별 분류 결과를 확인할 수 있다.
+Every rule's expected value depends on what the paragraph is, so roles are classified first. Implementation: `hra_text/classify.py` (role ID constants must match this table).
+`hra-fix dump <파일>` shows per-paragraph results.
 
-| 역할 ID | 이름 | 판별 기준 (위에서부터 먼저 맞는 것) | 근거 |
+| Role ID | Name | Criterion (first match from the top) | Basis |
 |---|---|---|---|
-| `SKIP` | 처리 안 함 | 메모 내용, 머리말/꼬리말, 각주/미주, 글상자 안 문단 | — |
-| `KEEP` | 손대지 않음 | 보이는 글자가 **모두 8pt이고 문단이 오른쪽 정렬**인 문단 (출처 모음·참고자료 목록 등). **어떤 규칙도 적용하지 않는다** (스타일·글꼴·간격·띄어쓰기·안내문 포함) [U] 2026-11-03 | [U] |
-| `GUIDE` | 양식 안내문 | 보이는 글자가 **모두** 빨강(`#FF0000`)인 문단 (예: "본문내용(맑은 고딕, 10…)", "* 쪽 번호를 없앤 뒤…"). 일부만 빨강이면(예: "■ 고전명작 **발표자용**") 문단 역할은 따로 정하고 빨간 런만 R15가 지운다 | [T][U] |
-| `INTRO_TITLE` | 책 소개 표 제목 칸 | **책 소개 표** = 1단위 타이틀에 **"소개"**(책 소개·저자 소개·작가 소개 등, 띄어쓰기 무시)가 든 영역 안의 2×2 표, 첫 줄이 두 칸 병합. 문서 종류·사진 유무와 관계없음 [U] 2026-11-03. 그 첫 줄 — **서식은 받은 대로** | [T][U] |
-| `INTRO_IMAGE` | 책 소개 표 그림 칸 | 책 소개 표에서 그림(또는 "그림" 자리표시)이 있는 칸의 모든 문단 | [T] |
-| `INTRO_BODY` | 책 소개 표 내용 칸 | 책 소개 표의 나머지 칸 문단 (출처 줄은 SOURCE) | [T] |
-| `TOC_TITLE` | 목차 제목 | "목차" 표 안의 `목차` 문단 | [T] |
-| `TOC_ITEM` | 목차 항목 | "목차" 표 안의 나머지 문단 (`Ⅰ.`로 시작해도 H1 아님) | [T] |
-| `COVER_TABLE` | 표지 정보 표 | 셀 글자(공백 제거)에 소속/조원/발표자/담당교수/발표일 중 2개 이상이 있는 표 | [T] |
-| `H1` | 1단위 타이틀 | ① **1×1 표 안에 흰 글씨만 있는 문단** (템플릿의 검정 그라데이션 칸), 또는 ② `Ⅰ.`~`Ⅹ.`로 시작 | [T] |
-| `SOURCE` | 출처/참고자료 | `^\s*(사진\s*)?(출처|참고 자료|자료)\s*:` (표 안이어도 SOURCE) | [T][F][U] |
-| `FIGURE_CAPTION` | 그림 설명 | `^\s*그림\s*\d{1,3}\s*[.:：]\s*\S` (예: `그림 1. 첫 화면`) 이면서 바로 앞 글자·개체 문단(빈 줄 건너뜀)이 OBJECT [U] 2026-12-08 | [U] |
-| `TABLE_CELL` | 일반 표 안 문단 | 위에 해당하지 않는 표 셀 문단 | [D] |
-| `CATEGORY` | 분류 표시 | `■`로 시작 (■ 경영서 / ■ 기업실무 / ■ 고전명작). 두 번째 ■ 부터는 고전 "함께읽기용" 부분의 시작 | [T] |
-| `EMPTY` | 빈 줄 | 글자도 개체도 없음 | [F] |
-| `OBJECT` | 개체 문단 | 글자 없이 표/그림만 있음 | [T][F] |
-| `COVER_TITLE` | 표지 제목 | 첫 1단위 타이틀 앞(표지 영역)의 글자 문단 중 20pt 이상 | [T] |
-| `READING_TITLE` | 함께읽기용 제목 | 두 번째 ■ 다음 첫 글자 문단. **1단위 타이틀이 하나도 없는 문서(에세이)는 첫 ■ 다음 첫 글자 문단** — 에세이는 고전 '함께읽기용'과 같은 형식 | [T] 샘플 |
-| `READING_BYLINE` | 함께읽기용 작성자 줄 | 함께읽기용 부분의 `HRA 20기 …` 줄 | [T] |
-| `AUTHOR_TAG` | 작성자 표기 | 꺾쇠 `< >` 안에 "작성자"가 있고 **꺾쇠 안 글자가 30자 이내**인 부분이 든 짧은 문단(60자 이내). 예: `<9~58.p 작성자: 김지섭>`, `<262~298p 작성자 : 오현주><p.262~298>`. 멀리 떨어진 `<`·`>`(본문 속 `<책 제목>` 등)는 해당 안 됨. 샘플 최장 25자 — **서식은 받은 대로** [U] 2026-11-03 | 샘플 [U] |
-| `H2` | 2단위 타이틀 | `^\s*\d{1,3}\.(?!\d)\s*\S` (예: `1. `, `068. `, 소수점 `1.5`는 제외) — 세 자리까지 [U] 2026-11-04. **장 번호** `^\s*(제\s*)?\d{1,3}\s*장\s*[.:：]\s*\S` (예: `1장. 시작`, `제2장: 정의`)도 2단위 [U] 2026-11-10 — '장' 바로 뒤에 점·쌍점이 있어야 한다 (`5장에서…`, `14장은…` 같은 본문 문장 제외) | [T][U] |
-| `H3` | 3단위 타이틀 | `^\s*\d{1,3}\)\s*\S` (예: `1) `, `001) `) | [T] |
-| `H4` | 4단위 타이틀 | `^\s*[①-⑳]` | [T] |
-| `REFLECTION_NAME` | 이름 줄 | 한글 2~4자만 있는 문단이면서 그 글자가 **같은 문서에 적힌 이름**과 같은 것 — 이름 출처: 표지 정보 표(COVER_TABLE) 칸, 함께읽기용 `HRA 20기 …` 작성자 줄, `<… 작성자: …>` 작성자 표기. 위치(느낀 점 영역 여부)는 보지 않는다 [U] 2026-11-04 (예: 표지 표 발표자 칸의 `이예나`) | 샘플 [U] |
-| `BODY` | 본문 | 위에 해당하지 않는 글자 문단 | [T] |
+| `SKIP` | not processed | memo content, header/footer, footnotes/endnotes, text-box paragraphs | — |
+| `KEEP` | untouched | all visible text **8pt and paragraph right-aligned** (source lists, reference lists …). **No rule applies at all** (style, font, spacing, spacing-correction, guide text included) [U] 2026-11-03 | [U] |
+| `GUIDE` | template guide text | **all** visible text red (`#FF0000`) (e.g. "본문내용(맑은 고딕, 10…)", "* 쪽 번호를 없앤 뒤…"). If only part is red (e.g. "■ 고전명작 **발표자용**"), the role is decided separately and R15 deletes only the red runs | [T][U] |
+| `INTRO_TITLE` | book-intro table title cell | **Book-intro table** = a 2×2 table, first row merged, inside a region whose H1 contains **"소개"** (책 소개, 저자 소개, 작가 소개 …, spaces ignored). Regardless of document type or photos [U] 2026-11-03. Its first row — **format kept as received** | [T][U] |
+| `INTRO_IMAGE` | book-intro table image cell | all paragraphs of the cell holding a picture (or a "그림" placeholder) | [T] |
+| `INTRO_BODY` | book-intro table content cell | other cells of the book-intro table (source line = SOURCE) | [T] |
+| `TOC_TITLE` | TOC title | the `목차` paragraph in the "목차" table | [T] |
+| `TOC_ITEM` | TOC item | other paragraphs in the "목차" table (not H1 even if starting with `Ⅰ.`) | [T] |
+| `COVER_TABLE` | cover info table | a table whose cell text (spaces removed) has 2+ of 소속/조원/발표자/담당교수/발표일 | [T] |
+| `H1` | level-1 title | ① **paragraph with only white text inside a 1×1 table** (the template's black gradient cell), or ② starts with `Ⅰ.`~`Ⅹ.` | [T] |
+| `SOURCE` | source/references | `^\s*(사진\s*)?(출처|참고 자료|자료)\s*:` (SOURCE even inside tables) | [T][F][U] |
+| `FIGURE_CAPTION` | figure caption | `^\s*그림\s*\d{1,3}\s*[.:：]\s*\S` (e.g. `그림 1. 첫 화면`) and the previous text/object paragraph (skipping blank lines) is OBJECT [U] 2026-12-08 | [U] |
+| `TABLE_CELL` | ordinary table paragraph | table-cell paragraphs not matched above | [D] |
+| `CATEGORY` | category mark | starts with `■` (■ 경영서 / ■ 기업실무 / ■ 고전명작). From the second ■ on = start of the 고전 "함께읽기용" part | [T] |
+| `EMPTY` | blank line | no text, no object | [F] |
+| `OBJECT` | object paragraph | no text, only tables/pictures | [T][F] |
+| `COVER_TITLE` | cover title | text paragraphs ≥ 20pt before the first H1 (cover area) | [T] |
+| `READING_TITLE` | 함께읽기용 title | first text paragraph after the second ■. **In documents with no H1 (essays), the first text paragraph after the first ■** — essays use the 고전 '함께읽기용' format | [T] samples |
+| `READING_BYLINE` | 함께읽기용 author line | the `HRA 20기 …` line in the 함께읽기용 part | [T] |
+| `AUTHOR_TAG` | author tag | short paragraph (≤ 60 chars) containing `< >` with "작성자" inside and **≤ 30 chars inside the brackets**. E.g. `<9~58.p 작성자: 김지섭>`, `<262~298p 작성자 : 오현주><p.262~298>`. Far-apart `<`·`>` (like `<책 제목>` in body text) don't count. Longest sample 25 chars — **format kept as received** [U] 2026-11-03 | samples [U] |
+| `H2` | level-2 title | `^\s*\d{1,3}\.(?!\d)\s*\S` (e.g. `1. `, `068. `; decimals like `1.5` excluded) — up to three digits [U] 2026-11-04. **Chapter numbers** `^\s*(제\s*)?\d{1,3}\s*장\s*[.:：]\s*\S` (e.g. `1장. 시작`, `제2장: 정의`) are level 2 too [U] 2026-11-10 — a period/colon must follow '장' right away (excludes body sentences like `5장에서…`, `14장은…`) | [T][U] |
+| `H3` | level-3 title | `^\s*\d{1,3}\)\s*\S` (e.g. `1) `, `001) `) | [T] |
+| `H4` | level-4 title | `^\s*[①-⑳]` | [T] |
+| `REFLECTION_NAME` | name line | paragraph of only 2~4 Hangul chars equal to **a name written in the same document** — name sources: COVER_TABLE cells, the 함께읽기용 `HRA 20기 …` author line, `<… 작성자: …>` author tags. Position (inside the reflection area or not) is ignored [U] 2026-11-04 (e.g. `이예나` in the cover table's presenter cell) | samples [U] |
+| `BODY` | body | text paragraphs not matched above | [T] |
 
 ---
 
-## 2. 규칙 목록
+## 2. 규칙 목록 (rule list)
 
-각 규칙의 형식: **ID / 대상 역할 / 기대값 / 감지 / 수정 / 메모 템플릿 / 근거 / 상태**
+Format per rule: **ID / target roles / expected value / detection / fix / memo template / basis / status**
 
-모든 규칙은 "필요한 서식을 넣는 것"과 함께 "**들어가면 안 되는 서식을 빼는 것**"을 포함한다. 기대값과 다른 값은 무엇이든 기대값으로 덮어쓴다.
+Every rule both "adds the required format" and "**removes format that must not be there**": any value differing from the expected one is overwritten with it.
 
-### R01. 스타일은 전부 "바탕글"
-- 대상: 전체 (메모 내부 제외)
-- 기대값: `styleIDRef` → `바탕글`
-- 감지: 스타일 이름이 `바탕글`이 아닌 문단 (예: `본문`, `MS바탕글`, `제목 1`, `제목 2`)
-- 수정: 바탕글 스타일 ID로 교체. 글자/문단 모양은 이후 규칙이 명시적으로 지정
-- 메모: §3 기본 형식 `- {item}: {old} → {new}` [U] 2026-11-03
-- 근거: [U][D][F] · 상태: 구현
+### R01. Style is always "바탕글"
+- Target: everything (except inside memos)
+- Expected: `styleIDRef` → `바탕글`
+- Detect: paragraphs whose style name isn't `바탕글` (e.g. `본문`, `MS바탕글`, `제목 1`, `제목 2`)
+- Fix: swap to the 바탕글 style ID. Char/para shapes are set explicitly by later rules
+- Memo: §3 basic form `- {item}: {old} → {new}` [U] 2026-11-03
+- Basis: [U][D][F] · 상태: 구현
 
-### R02. 글꼴은 전부 "맑은 고딕"
-- 대상: 전체 텍스트 (한글/영문/숫자 등 모든 언어 슬롯)
-- 기대값: `fontRef`의 모든 언어 → `맑은 고딕`
-- 감지: 다른 글꼴 (예: 제목 앞 공백이 Calibri)
-- 수정: 맑은 고딕으로 교체 (fontface에 없으면 추가)
-- 메모: §3 기본 형식 `- {item}: {old} → {new}` [U] 2026-11-03
-- 근거: [T] · 상태: 구현
+### R02. Font is always "맑은 고딕"
+- Target: all text (every language slot: Hangul, Latin, digits …)
+- Expected: every language of `fontRef` → `맑은 고딕`
+- Detect: other fonts (e.g. Calibri on a space before a title)
+- Fix: swap to 맑은 고딕 (add to fontface if missing)
+- Memo: §3 basic form `- {item}: {old} → {new}` [U] 2026-11-03
+- Basis: [T] · 상태: 구현
 
-### R03. 역할별 글자 크기·진하게
+### R03. Size and bold per role
 
-| 역할 | 크기 | 진하게 |
+| Role | Size | Bold |
 |---|---|---|
 | CATEGORY | 12pt | O |
 | COVER_TITLE | 32pt | O |
 | TOC_TITLE | 16pt | X |
 | TOC_ITEM | 12pt | O |
-| INTRO_TITLE, INTRO_IMAGE | **받은 대로** [U] 2026-11-03 | **받은 대로** |
+| INTRO_TITLE, INTRO_IMAGE | **as received** [U] 2026-11-03 | **as received** |
 | INTRO_BODY | 10pt | X |
 | READING_TITLE | 12pt | O |
 | READING_BYLINE | 11pt | X |
@@ -116,195 +117,218 @@
 | H2 | 12pt | O |
 | H3 | 11pt | O |
 | H4 | 10pt | X |
-| REFLECTION_NAME | **받은 대로** [U] 2026-11-04 | **받은 대로** |
-| BODY | **10pt** | **X (부분 강조도 해제)** |
-| TABLE_CELL | 10pt | **받은 대로** [U] 2026-11-03 |
+| REFLECTION_NAME | **as received** [U] 2026-11-04 | **as received** |
+| BODY | **10pt** | **X (partial emphasis removed too)** |
+| TABLE_CELL | 10pt | **as received** [U] 2026-11-03 |
 | SOURCE | 8pt | X |
 | FIGURE_CAPTION | 10pt | X |
-| AUTHOR_TAG | **받은 대로** [U] 2026-11-03 | **받은 대로** |
+| AUTHOR_TAG | **as received** [U] 2026-11-03 | **as received** |
 
-- 처리 범위: 글자가 있는 런(공백 포함)만 바꾼다. 빈 줄(EMPTY)·개체 문단(OBJECT)·안내문(GUIDE)은 R03 대상이 아니다. **SOURCE는 R08이 처리**한다.
-- 참고: H4는 템플릿 설명이 "10"이지만 설명 글자 자체는 11pt로 쓰여 있다. 설명(10pt)을 따른다.
-- R03-a 크기: 역할의 기대값과 다르면 수정. 단 **이미 8pt인 글자는 크기를 바꾸지 않는다** [U] 2026-11-04 (참고자료·출처 목록 등이 10pt로 커지던 문제).
-- R03-b 진하게: 위 표에서 O인 역할은 진하게를 넣고, X인 역할은 **모두 뺀다** (본문 안 일부 단어 볼드도 해제).
-- R03-c 표 안(TABLE_CELL) 진하게는 **받은 대로** 둔다 [U] 2026-11-03 (머리행 강조 등은 작성자에게 맡김). 크기는 10pt로 맞춘다.
-- R03-d **제목처럼 보이는 본문 줄** [U] 2026-11-10: 번호 모양을 몰라 BODY로 분류됐지만 원래 제목처럼 쓰인 줄은 크기·진하게를 낮추지 않는다 (경영서 제출본의 `1장. 시작` 12pt 진하게가 10pt 보통이 된 사례). 조건을 **모두** 만족할 때:
-  - 본문 영역(첫 1단위 타이틀 다음)의 BODY 문단, 줄바꿈 없는 한 줄, 공백 뺀 글자 40자 이하, 마침표(`.`)로 끝나지 않음
-  - 보이는 글자가 **모두 진하게**이고 가장 큰 글자가 **12pt 이상** (11pt 이름 줄·3단위와 겹치지 않게)
-  - 처리: 크기·진하게는 받은 대로, 스타일·글꼴·정렬·간격 등 다른 규칙은 그대로 적용. 같은 지적이 이미 메모에 있으면(결과를 다시 넣은 경우) 다시 달지 않는다.
-  - 메모: `- 확인 필요: 제목처럼 보이는 줄 '{text}' (크기·진하게 받은 대로)`
-- 메모: §3 기본 형식 `- {item}: {old} → {new}` [U] 2026-11-03
-- 근거: [T][F][D][U] · 상태: 구현
+- Scope: only runs with text (spaces included). EMPTY, OBJECT and GUIDE are not R03 targets. **SOURCE is handled by R08.**
+- Note: the template says H4 is "10" though the description itself is written in 11pt. Follow the description (10pt).
+- R03-a size: fix if it differs from the role's expected value. But **text already at 8pt keeps its size** [U] 2026-11-04 (references/source lists were growing to 10pt).
+- R03-b bold: roles marked O get bold; roles marked X lose **all** bold (including bold words inside body text).
+- R03-c table cells (TABLE_CELL) keep bold **as received** [U] 2026-11-03 (header-row emphasis left to the author). Size is set to 10pt.
+- R03-d **body lines that look like titles** [U] 2026-11-10: lines classified as BODY because the number form is unknown, but written as titles, keep size and bold
+  (case: a 경영서 submission's `1장. 시작` at 12pt bold became 10pt regular). When **all** hold:
+  - a BODY paragraph in the body area (after the first H1), one line without line breaks, ≤ 40 chars without spaces, not ending with `.`
+  - visible text **all bold** and largest glyph **≥ 12pt** (so it doesn't overlap 11pt name lines and level 3)
+  - Handling: size and bold as received; style, font, alignment, spacing etc. still apply. Don't add the memo again if it's already there (re-fed output).
+  - Memo: `- 확인 필요: 제목처럼 보이는 줄 '{text}' (크기·진하게 받은 대로)`
+- Memo: §3 basic form `- {item}: {old} → {new}` [U] 2026-11-03
+- Basis: [T][F][D][U] · 상태: 구현
 
-### R04. 정렬
+### R04. Alignment
 
-| 역할 | 정렬 |
+| Role | Alignment |
 |---|---|
-| COVER_TITLE, TOC_TITLE, TOC_ITEM, COVER_TABLE, READING_TITLE, FIGURE_CAPTION | 가운데 |
-| SOURCE, READING_BYLINE | 오른쪽 |
-| AUTHOR_TAG, INTRO_TITLE, INTRO_IMAGE, REFLECTION_NAME | **받은 대로** [U] 2026-11-03 (이름 줄 2026-11-04) |
-| 그 외 전부 (H1~H4, BODY 등) | **양쪽** |
-| TABLE_CELL (일반 표 안 글자) | **받은 대로** [U] 2026-11-03 (가운데·왼쪽 정렬은 작성자에게 맡김) |
-| OBJECT (표·그림을 담은 문단) | **받은 대로 (손대지 않음)** |
-| INTRO_BODY (책 소개 표 내용 칸) | **받은 대로** [U] 2026-10-29 (본문 성격이라 가운데·양쪽·들여쓰기를 작성자에게 맡김. 글자 크기 등은 R03이 맞춤) |
-| EMPTY (빈 줄) | 받은 대로 (정렬이 화면에 보이지 않음) |
+| COVER_TITLE, TOC_TITLE, TOC_ITEM, COVER_TABLE, READING_TITLE, FIGURE_CAPTION | center |
+| SOURCE, READING_BYLINE | right |
+| AUTHOR_TAG, INTRO_TITLE, INTRO_IMAGE, REFLECTION_NAME | **as received** [U] 2026-11-03 (name line 2026-11-04) |
+| everything else (H1~H4, BODY …) | **justify** |
+| TABLE_CELL (ordinary table text) | **as received** [U] 2026-11-03 (center/left left to the author) |
+| OBJECT (paragraph holding a table/picture) | **as received (untouched)** |
+| INTRO_BODY (book-intro content cell) | **as received** [U] 2026-10-29 (body-like; center/justify/indent left to the author; size etc. set by R03) |
+| EMPTY | as received (alignment isn't visible) |
 
-- **개체 문단(OBJECT = 표 바깥 문단 = 표 자체의 위치)은 받은 대로 둔다** [U] 2026-10-29. 표는 글자처럼 취급(R07)만 맞춘다. 표 **안** 글자는 TABLE_CELL 규칙대로 양쪽. (경과: 표 종류별 위치 → 일반 표 가운데 → 왼쪽 → 최종적으로 '손대지 않음'.)
-- SOURCE는 R08이 처리한다.
-- INTRO_BODY는 템플릿 자리표시("내용")가 가운데 정렬이지만 실제 내용은 양쪽 정렬로 한다 [U] 2026-10-29.
+- **OBJECT paragraphs (= the paragraph outside a table = the table's own position) stay as received** [U] 2026-10-29. Tables only get treat-as-char (R07). Text **inside** tables follows TABLE_CELL.
+  (History: position by table type → ordinary tables centered → left → finally 'untouched'.)
+- SOURCE is handled by R08.
+- INTRO_BODY: the template placeholder ("내용") is centered, but real content is justified [U] 2026-10-29.
+- Memo: §3 basic form `- {item}: {old} → {new}` [U] 2026-11-03
+- Basis: [U][F][D] · 상태: 구현
 
-- 메모: §3 기본 형식 `- {item}: {old} → {new}` [U] 2026-11-03
-- 근거: [U][F][D] · 상태: 구현
+### R05. Indent and margins
 
-### R05. 들여쓰기·여백
-
-| 역할 | 첫 줄 들여쓰기 | 왼쪽/오른쪽 여백 |
+| Role | First-line indent | Left/right margin |
 |---|---|---|
 | CATEGORY, COVER_*, TOC_*, H1, READING_TITLE, READING_BYLINE | 0 | 0 |
 | H2, H3, H4, BODY | **10pt** (`2000`) | 0 |
 | SOURCE | 0 | 0 |
 | FIGURE_CAPTION | 0 | 0 |
-| AUTHOR_TAG, INTRO_*, REFLECTION_NAME | **받은 대로** [U] 2026-11-03 (이름 줄 2026-11-04) | 받은 대로 |
-| OBJECT (표/그림 문단) | **0 (들여쓰기 없음)** | 0 |
+| AUTHOR_TAG, INTRO_*, REFLECTION_NAME | **as received** [U] 2026-11-03 (name line 2026-11-04) | as received |
+| OBJECT (table/picture paragraph) | **0 (no indent)** | 0 |
 | TABLE_CELL | 0 | 0 |
 
-- **INTRO_BODY(책 소개 내용 칸)의 들여쓰기는 받은 대로 둔다** [U] 2026-10-29 (0pt 통일에서 변경).
-- CATEGORY·COVER_TITLE 들여쓰기는 0으로 고치되 **메모는 달지 않는다** [U] 2026-10-29 (§3 참고).
-- 표 안(TABLE_CELL)은 **0pt로 통일**. 책 소개 표(INTRO_*)는 받은 대로 [U] 2026-11-03. (경과: 2026-10-29에는 책 소개 제목·그림 칸도 0pt 통일이었음.)
+- **INTRO_BODY indent stays as received** [U] 2026-10-29 (changed from unified 0pt).
+- CATEGORY and COVER_TITLE indents are fixed to 0 but **get no memo** [U] 2026-10-29 (see §3).
+- Table cells (TABLE_CELL) **unified to 0pt**. Book-intro tables (INTRO_*) as received [U] 2026-11-03. (History: on 2026-10-29 book-intro title/image cells were also unified to 0pt.)
+- EMPTY is invisible, so untouched. SOURCE is handled by R08.
+- Note: the user's feedback file mixes 0pt (ch. 4, 6, 9 …) and 10pt among level-2/3 titles. Follow the template (table above).
+- Memo: §3 basic form `- {item}: {old} → {new}` [U] 2026-11-03
+- Basis: [T][D][F] · 상태: 구현
 
-- 빈 줄(EMPTY)은 보이지 않으므로 건드리지 않는다. SOURCE는 R08이 처리한다.
-- 참고: 사용자 피드백본은 2·3단위 타이틀 중에도 0pt(4장·6장·9장 등)와 10pt가 섞여 있다. 템플릿 기준(위 표)을 따른다.
-- 메모: §3 기본 형식 `- {item}: {old} → {new}` [U] 2026-11-03
-- 근거: [T][D][F] · 상태: 구현
+### R06. Space before/after = 0, line spacing = 160%
+- Target: everything (tables included)
+- Expected: `prev=0`, `next=0`, `lineSpacing PERCENT 160`
+- Detect: any other value (e.g. 4pt after, 1pt before/after, 110% line spacing)
+- Memo: §3 basic form `- {item}: {old} → {new}` [U] 2026-11-03 (tables included: tables copied from Word with 8pt after / 107% spacing also become 0 / 160%)
+- Basis: [F][D] · 상태: 구현
 
-### R06. 문단 위/아래 간격 = 0, 줄 간격 = 160%
-- 대상: 전체 (표 안 포함)
-- 기대값: `prev=0`, `next=0`, `lineSpacing PERCENT 160`
-- 감지: 그 외 값 (예: 아래 간격 4pt, 위/아래 1pt, 줄 간격 110%)
-- 메모: §3 기본 형식 `- {item}: {old} → {new}` [U] 2026-11-03 (표 안 포함: 워드에서 복사한 표의 아래 간격 8pt·줄 간격 107% 등도 0·160%로)
-- 근거: [F][D] · 상태: 구현
+### R07. Tables and pictures "treat as char" + no indent
+- Target: every `hp:tbl`, `hp:pic` (nested included)
+- Expected: `hp:pos@treatAsChar="1"`, indent 0 for the paragraph holding the object
+- Caution (ordering): an object with treat-as-char off may be anchored somewhere other than where it shows. E.g. in the 경영서 sample, the book-intro table (floating) is anchored in
+  **the same paragraph** as the `Ⅰ. 책 소개` title cell, **before** it. Just switching the option on pulls the table above the title.
+  - Fix: if a floating object shares a paragraph with other objects/text and floats **relative to the paragraph** (`hp:pos@vertRelTo="PARA"`), move each object, in `vertOffset` order,
+    **into a new paragraph after the original**, then switch treat-as-char on. (The original paragraph's text and inline objects are at the top, so "after" matches screen order.)
+    If the paragraph has only several floating objects, the first stays in the original paragraph.
+  - If objects floating relative to page/paper are mixed in, order can't be trusted: just switch the option on and ask for a position check by memo (change note: "배치 확인 필요").
+  - New paragraphs copy the original's style and para shape (the object-paragraph shape already set by R04/R05).
+- Memo: §3 basic form (`- 글자처럼 취급({kind}): 끔 → 켬`). If placement needs checking, add `- 확인 필요: {kind} 배치 (원래 쪽 기준 위치)`.
+  The memo goes on the moved object (for a table, its first text paragraph).
+- Basis: [T][F][U] · 상태: 구현
 
-### R07. 표·그림은 "글자처럼 취급" + 들여쓰기 없음
-- 대상: 모든 `hp:tbl`, `hp:pic` (중첩 포함)
-- 기대값: `hp:pos@treatAsChar="1"`, 개체가 든 문단 들여쓰기 0
-- 주의(배치 순서): 글자처럼 취급이 꺼진 개체는 문단 안 위치(앵커)와 화면 위치가 다를 수 있다. 예: 경영서 샘플은 책 소개 표(떠 있는 표)가 `Ⅰ. 책 소개` 타이틀 칸과 **같은 문단**에, 타이틀 칸보다 **앞**에 앵커되어 있다. 옵션만 켜면 표가 타이틀 앞으로 끌려온다.
-  - 수정: 떠 있던 개체가 다른 개체/글자와 같은 문단에 있고 **문단 기준**(`hp:pos@vertRelTo="PARA"`)으로 떠 있으면, 세로 위치(`vertOffset`) 순서대로 개체마다 **새 문단으로 옮겨 원래 문단 뒤에** 둔 뒤 글자처럼 취급을 켠다. (원래 문단의 글자·글자처럼 취급된 개체가 맨 위에 있으므로 그 뒤가 화면 순서와 같다.) 문단에 떠 있는 개체만 여러 개면 첫 개체는 원래 문단에 남긴다.
-  - 쪽/용지 기준으로 떠 있던 개체가 섞여 있으면 순서를 확신할 수 없으므로 옵션만 켜고 메모로 위치 확인을 요청한다 (변경 기록 note: "배치 확인 필요").
-  - 새 문단은 원래 문단의 스타일·문단 모양을 복사한다 (이미 R04·R05로 맞춘 개체 문단 모양).
-- 메모: §3 기본 형식 (`- 글자처럼 취급({kind}): 끔 → 켬`). 배치 확인이 필요하면 `- 확인 필요: {kind} 배치 (원래 쪽 기준 위치)`를 붙인다. 메모는 옮겨진 개체(표면 그 표 안 첫 글자 문단)에 단다.
-- 근거: [T][F][U] · 상태: 구현
+### R08. Sources and footnotes
+- Target: SOURCE
+- Expected: 바탕글 style / 맑은 고딕 / 8pt / right-aligned / indent 0 / no bold
+- Handling: style, font, spacing by R01/R02/R06; R08 sets size, bold, alignment, indent/margins (R03~R05 skip SOURCE).
+- Note: in the user's corrected example (기업실무 final) the `출처: [1] …` line is still 10pt, justified, indent 10 — a missed fix [U] 2026-10-29. In regression comparisons this line follows the rule, not the example.
+- Memo: §3 basic form `- {item}: {old} → {new}` [U] 2026-11-03
+- Basis: [T][U] · 상태: 구현
 
-### R08. 출처·각주
-- 대상: SOURCE
-- 기대값: 바탕글 스타일 / 맑은 고딕 / 8pt / 오른쪽 정렬 / 들여쓰기 0 / 진하게 X
-- 처리: 스타일·글꼴·간격은 R01·R02·R06이 맞추고, R08은 크기·진하게·정렬·들여쓰기/여백을 맞춘다 (R03~R05는 SOURCE를 건너뜀).
-- 참고: 사용자 수정 예시(기업실무 최종본)의 `출처: [1] …` 줄은 10pt·양쪽·들여쓰기 10으로 남아 있으나 수정 누락이다 [U] 2026-10-29. 회귀 비교 시 이 줄은 예시가 아니라 규칙을 따른다.
-- 메모: §3 기본 형식 `- {item}: {old} → {new}` [U] 2026-11-03
-- 근거: [T][U] · 상태: 구현
+### (R09 blank-line cleanup — dropped, §6)
+**Blank lines are never deleted** [U] 2026-11-06: some are intentional, so no rule deletes blank lines. Only R18 adds them (one line above 11/12pt lines) [U] 2026-11-11.
+Other rules still set a blank paragraph's style, font and spacing (independent of line count).
 
-### (R09 빈 줄 정리 — 폐기, §6)
-**빈 줄은 지우지 않는다** [U] 2026-11-06: 일부러 띄워 둔 빈 줄이 있어 어떤 규칙도 빈 줄을 지우지 않는다. 넣는 것은 R18(11·12pt 줄 위 한 줄)뿐이다 [U] 2026-11-11. 빈 줄 문단의 스타일·글꼴·간격은 다른 규칙이 맞춘다(줄 수와 무관).
+### R10. Remove unnecessary leading spaces
+- Target: H1~H4, BODY (author tags [U] 2026-11-03 and name lines [U] 2026-11-04 as received)
+- Detect: leading spaces (space, full-width space, tab) — indent or right-push faked with spaces (e.g. `  5. 4장…`, 68 spaces before an author tag)
+- Fix: remove leading spaces up to the first character (indent by R05, right alignment by R04)
+- Memo: `- 문단 앞 공백: {old}칸 삭제`
+- Basis: sample observation · 상태: 구현
 
-### R10. 텍스트 앞 불필요한 공백 제거
-- 대상: H1~H4, BODY (작성자 표기 [U] 2026-11-03·이름 줄 [U] 2026-11-04은 받은 대로)
-- 감지: 문단 맨 앞 공백(스페이스, 전각 공백, 탭) — 들여쓰기·오른쪽 밀기를 공백으로 흉내 낸 경우 (예: `  5. 4장…`, 작성자 표기 앞 공백 68칸)
-- 수정: 첫 글자가 나올 때까지 앞 공백 제거 (들여쓰기는 R05, 오른쪽 정렬은 R04가 맞춘다)
-- 메모: `- 문단 앞 공백: {old}칸 삭제`
-- 근거: 샘플 관찰 · 상태: 구현
+### R11. Spacing/spelling (rules and dictionary)
+- Target: all formatted paragraphs (cover and tables included; memos and guide text excluded)
+- R11-a auto-fix only certain patterns: `(\S+학과)(\d+학년)` → `\1 \2` (e.g. 경영학과4학년 → 경영학과 4학년). Add other patterns when found.
+- R11-b auto-fix entries in the dictionary `hra_text/rules/spacing_dict.tsv` (wrong<TAB>right). **The dictionary may change spacing only** (a test checks). Add new cases to it.
+- R11-c not in the dictionary but **14+ Hangul chars without spaces**: don't fix, only a check memo (change record `check`). Don't add the same memo again.
+- No general spacing-correction engine (library/AI) [U] (see §6 R11-d — R11-c here is a 'check memo', not an auto-correction engine).
+- Memo: `- 띄어쓰기: '{old}' → '{new}'` / check: `- 확인 필요: 띄어쓰기 '{text}'`
+- Basis: [D][U] · 상태: 구현
 
-### R11. 띄어쓰기·맞춤법 (규칙·사전 기반)
-- 대상: 서식 대상 문단 전체 (표지·표 안 포함, 메모·안내문 제외)
-- R11-a 확실한 패턴만 자동 수정: `(\S+학과)(\d+학년)` → `\1 \2` (예: 경영학과4학년 → 경영학과 4학년). 그 외 패턴은 발견 시 추가.
-- R11-b 사전 `hra_text/rules/spacing_dict.tsv`(틀린 글자<TAB>고친 글자)에 있는 것 자동 수정. **사전은 띄어쓰기만 바꿔야 한다** (테스트가 검사). 새 사례가 나오면 사전에 추가.
-- R11-c 사전에 없는데 **한글이 14자 이상 공백 없이** 붙어 있으면 고치지 않고 확인 메모만 (변경 기록 `check`). 같은 메모가 이미 있으면 다시 달지 않는다.
-- 일반 띄어쓰기 교정 엔진(라이브러리/AI)은 쓰지 않는다 [U] (§6 R11-c 보류 참고 — 여기서 R11-c는 '확인 메모'이며 자동 교정 엔진이 아니다).
-- 메모: `- 띄어쓰기: '{old}' → '{new}'` / 확인: `- 확인 필요: 띄어쓰기 '{text}'`
-- 근거: [D][U] · 상태: 구현
+### R13. Remove wrongly applied extra formatting (restore defaults)
+Formatting not named by the rules above is **reset to the template default when it differs.**
+- Char shape: italic, underline, strikethrough, outline, shadow, emboss, engrave, super/subscript, text color (other than black), char shading, width ≠ 100%, letter spacing ≠ 0
+- Para shape: paragraph border/background, "다음 문단과 함께" (keep with next)
+- Tables: **cell background (shading) as received** [U] 2026-11-03. Text **color** in table cells (TABLE_CELL) **as received** too.
+- Kept (exceptions): template design — black gradient background + white text in H1 cells, black cell background with gray (`#E5E5E5`) text for cover-table labels, the TOC table,
+  gray background of the book-intro title cell. **Hyperlink color and underline.**
+- White (`#FFFFFF`) background counts as no background.
+- Not handled (for now): line-break unit (Hangul/English word), minimum space — defaults differ by document and aren't certain.
+- Memo: `- {item}: 기본값으로` (e.g. `- 기울임: 기본값으로`)
+- Basis: [U][F][T] (template-design exceptions confirmed [U] 2026-10-29) · 상태: 구현
 
-### R13. 잘못 가해진 추가 서식 제거 (기본값 복원)
-위 규칙이 명시하지 않은 서식도 **양식 기본값과 다르면 기본값으로 되돌린다.**
-- 글자 모양: 기울임, 밑줄, 취소선, 외곽선, 그림자, 양각, 음각, 위/아래 첨자, 글자 색(검정 외), 글자 음영, 장평 ≠ 100%, 자간 ≠ 0
-- 문단 모양: 문단 테두리/배경, "다음 문단과 함께"
-- 표: **셀 배경(셀 음영)은 받은 대로 둔다** [U] 2026-11-03. 표 안(TABLE_CELL) **글자 색도 받은 대로** 둔다.
-- 유지(예외): 템플릿 디자인 — 1단위 타이틀 칸의 검정 그라데이션 배경 + 흰 글씨, 표지 정보 표 항목명의 검은 셀 배경과 회색(`#E5E5E5`) 글씨, 목차 표, 책 소개 표 제목 칸의 회색 배경. **하이퍼링크 글자의 색·밑줄**.
-- 흰색(`#FFFFFF`) 배경은 배경 없음과 같게 본다.
-- 다루지 않음(현재): 줄 나눔 기준(한글/영어 단위), 공백 최소값 — 문서마다 달라 기본값이 확실하지 않음.
-- 메모: `- {item}: 기본값으로` (예: `- 기울임: 기본값으로`)
-- 근거: [U][F][T] (템플릿 디자인 예외 유지는 [U] 2026-10-29 확인) · 상태: 구현
+### R14. TOC check (memo only, no auto-fix)
+- Compare TOC items (TOC_ITEM) with body H1 titles in order (spaces ignored).
+  - Text differs: `- 확인 필요: 목차 '{toc}' / 본문 '{h1}'`
+  - Counts differ: `- 확인 필요: 목차 {toc}개 / 본문 1단위 타이틀 {h1}개`
+- Notification only (change record `check`); if the TOC table already has this memo (re-fed output), don't add it again.
+- Cover-table text format (center, 11pt bold, spacing 0) is set by R03/R04/R06.
+- Basis: [D][U] · 상태: 구현
 
-### R14. 목차 대조 (메모만, 자동 수정 X)
-- 목차 항목(TOC_ITEM)과 본문 1단위 타이틀(H1)을 순서대로 비교한다 (띄어쓰기 무시).
-  - 글자가 다르면: `- 확인 필요: 목차 '{toc}' / 본문 '{h1}'`
-  - 개수가 다르면: `- 확인 필요: 목차 {toc}개 / 본문 1단위 타이틀 {h1}개`
-- 알림만 하는 변경이라(변경 기록 `check`), 목차 표에 이미 이 지적 메모가 있으면(결과를 다시 넣은 경우) 다시 달지 않는다.
-- 표지 정보 표의 글자 서식(가운데, 11pt 진하게, 간격 0)은 R03·R04·R06이 맞춘다.
-- 근거: [D][U] · 상태: 구현
+### R15. Delete template guide text (red text)
+- Target: runs with color `#FF0000` (body and tables)
+- Examples: `발표자용`, `함께읽기용`, `본문내용(맑은 고딕, 10, 들여쓰기 10)`, `* 표, 그림(들여쓰기 없음, 글자취급 체크)`, `* 쪽 번호를 없앤 뒤 보내주시기 바랍니다.`
+- R15-b: regardless of color, also delete **template format-description parentheses** `(맑은 고딕, …)`. E.g. `■ 고전명작(맑은 고딕, 12, 진하게)` → `■ 고전명작`
+  (강윤지's 고전 submission; the reference volume has them removed). Forms seen: `(맑은 고딕, 12, 진하게)`, `(맑은 고딕, 32, 진하게)`, `(맑은 고딕, 11, 진하게, 들여쓰기 10)`,
+  `(맑은 고딕, 10, 들여쓰기 10)`, `(맑은 고딕, 8)` … — pattern `\(\s*맑은\s*고딕\s*,[^()]*\)`.
+- Fix: delete text of red runs. If nothing remains and there's no object, control or page break, delete the whole paragraph (surrounding blank lines as received).
+  Partly red paragraphs (e.g. `■ 고전명작 발표자용`) lose only the red text.
+- Memo (on the next text paragraph if the paragraph was deleted, else on it): `- 삭제: 양식 안내 문구 '{text}'`
+- Basis: [T][U] · 상태: 구현
 
-### R15. 양식 안내문(붉은 글씨) 삭제
-- 대상: 글자 색 `#FF0000` 런 (본문·표 안)
-- 예: `발표자용`, `함께읽기용`, `본문내용(맑은 고딕, 10, 들여쓰기 10)`, `* 표, 그림(들여쓰기 없음, 글자취급 체크)`, `* 쪽 번호를 없앤 뒤 보내주시기 바랍니다.`
-- R15-b: 색과 관계없이 **템플릿 서식 설명 괄호** `(맑은 고딕, …)`도 지운다. 예: `■ 고전명작(맑은 고딕, 12, 진하게)` → `■ 고전명작` (강윤지 고전 제출본, 참고 합본은 지워져 있음). 샘플에서 나온 형태: `(맑은 고딕, 12, 진하게)`, `(맑은 고딕, 32, 진하게)`, `(맑은 고딕, 11, 진하게, 들여쓰기 10)`, `(맑은 고딕, 10, 들여쓰기 10)`, `(맑은 고딕, 8)` 등 — 패턴 `\(\s*맑은\s*고딕\s*,[^()]*\)`.
-- 수정: 빨간 런의 글자 삭제. 남은 글자가 없고 개체·컨트롤·쪽 나누기도 없으면 문단째 삭제 (주위 빈 줄은 받은 대로). 일부만 빨간 문단(예: `■ 고전명작 발표자용`)은 빨간 글자만 지운다.
-- 메모(지운 문단이면 다음 글자 문단, 아니면 그 문단): `- 삭제: 양식 안내 문구 '{text}'`
-- 근거: [T][U] · 상태: 구현
+### R16. Remove page numbers
+- Target: whole sections (`hp:ctrl/hp:pageNum` page numbering **whose `pos` isn't `NONE`**, `hp:autoNum[@numType="PAGE"]` in headers/footers).
+  `pos="NONE"` means "no page number" and stays (merged volumes' body sections use it).
+- Template text: "쪽 번호를 없앤 뒤 보내주시기 바랍니다."
+- Fix: delete the page-number control
+- Memo (first text paragraph of the document): `- 삭제: 쪽 번호`
+- Basis: [T] · 상태: 구현
 
-### R16. 쪽 번호 제거
-- 대상: 구역 전체 (`hp:ctrl/hp:pageNum` 쪽 번호 매기기 중 **`pos`가 `NONE`이 아닌 것**, 머리말/꼬리말 안 `hp:autoNum[@numType="PAGE"]`). `pos="NONE"`은 "쪽 번호 없음" 설정이라 그대로 둔다 (합본 본문 구역이 이 설정).
-- 근거 문구: 템플릿 "쪽 번호를 없앤 뒤 보내주시기 바랍니다."
-- 수정: 쪽 번호 컨트롤 삭제
-- 메모(문서 첫 글자 문단): `- 삭제: 쪽 번호`
-- 근거: [T] · 상태: 구현
+### R17. Split title/body joined by line breaks
+When **title and body lines are joined inside one paragraph by line breaks (Shift+Enter, `hp:lineBreak`)**, the role comes from the first line only and R03 sizes the whole paragraph alike
+(e.g. a `28) …` title after body text became 10pt regular, body under `60) …` became 11pt bold). So before format rules, **split into real paragraphs (Enter) at the line breaks** [U] 2026-11-05
+(one 경영서 submission: 12 paragraphs → 66; the user approved after seeing a draft).
+- Target: outer paragraphs in the body area (from the first H1) with role H1~H4 or BODY. Not tables, cover, author tags, name lines.
+- R17-a line roles: classify each line (except whitespace-only lines) by the §1 number forms (H1 `Ⅰ.`, H2 `1.`, H3 `1)`, H4 `①`); others are body.
+- R17-b title look: **from the second line on**, a number form counts as a title only if the original text looks like one (≥ half of visible text bold or ≥ 11pt),
+  so `1) …` lists written with Shift+Enter inside body text aren't mistaken for subheadings. (The first line uses the §1 role criteria.)
+- Split condition: only when a paragraph has **two or more line roles**, turn all its line breaks into paragraph breaks. Single-role paragraphs (multi-line body only, breaks only at start/end) stay.
+- Skip: paragraphs containing tables, pictures or controls (memo, field, section definition …).
+- Fix: split paragraphs inherit the original style and para shape (page break on the first only); char shapes per run unchanged. Consecutive breaks become the same number of blank paragraphs
+  (blank count as received). Leading spaces by R10, size/bold by R03, indent by R05.
+- Memo (first split text paragraph): `- 줄바꿈(Shift+Enter) → 문단 나누기: 문단 {n}개로`
+- Basis: [U] · 상태: 구현
 
-### R17. 줄바꿈으로 이어진 제목·본문 문단 나누기
-한 문단 안에 **줄바꿈(Shift+Enter, `hp:lineBreak`)으로 제목 줄과 본문 줄이 이어져 있으면**, 문단 역할이 첫 줄로만 정해져 R03이 문단 전체를 한 크기로 맞춘다(예: 본문 뒤에 붙은 `28) …` 제목이 10pt 보통, `60) …` 아래 본문이 11pt 진하게). 그래서 서식 규칙보다 먼저 **줄바꿈 자리에서 진짜 문단(Enter)으로 나눈다** [U] 2026-11-05 (경영서 제출본 1건: 12문단 → 66문단, 사용자가 시안 확인 후 채택).
-- 대상: 본문 영역(첫 1단위 타이틀부터)의 바깥 문단 중 역할이 H1~H4·BODY인 문단. 표 안·표지·작성자 표기·이름 줄은 다루지 않는다.
-- R17-a 줄 역할: 줄바꿈으로 나눈 각 줄(공백만 있는 줄 제외)을 §1의 번호 모양(H1 `Ⅰ.`, H2 `1.`, H3 `1)`, H4 `①`)으로 판별하고, 그 외는 본문으로 본다.
-- R17-b 제목 모양 확인: **둘째 줄부터는** 번호 모양이 맞아도 원래 글자가 제목처럼 보일 때(보이는 글자의 절반 이상이 진하게이거나 11pt 이상)만 제목으로 본다. 본문 안에서 Shift+Enter로 쓴 `1) …` 목록을 소제목으로 오인하지 않기 위해서다. (첫 줄은 §1 문단 역할과 같은 기준)
-- 나누는 조건: 줄 역할이 **두 가지 이상**일 때만 그 문단의 줄바꿈을 모두 문단 나누기로 바꾼다. 줄 역할이 하나뿐인 문단(본문만 여러 줄, 문단 맨 앞·맨 끝에만 줄바꿈)은 그대로 둔다.
-- 건너뜀: 표·그림·컨트롤(메모·필드·구역 정의 등)이 든 문단.
-- 수정: 나눈 문단은 원래 문단의 스타일·문단 모양을 그대로 이어받고(쪽 나누기는 첫 문단만), 글자 모양은 런 그대로. 연달은 줄바꿈으로 생긴 빈 줄은 같은 수의 빈 문단이 된다(빈 줄 수는 받은 대로). 줄 앞 공백은 R10, 크기·진하게는 R03, 들여쓰기는 R05가 맞춘다.
-- 메모(나눈 첫 글자 문단): `- 줄바꿈(Shift+Enter) → 문단 나누기: 문단 {n}개로`
-- 근거: [U] · 상태: 구현
+### R18. One blank line above titles and between long body paragraphs
+To divide text readably, there must be **at least one** blank line above a title line that follows content, and between long body paragraphs [U] 2026-11-11.
+Basis: in the reference volume the user polished, 364 such mid-page spots have ≥ 1 line and only 19 have 0 (judged as misses). Title directly under title: all 62 have 0.
+- Target lines (Y): outer paragraphs in the body area (after the first H1) that are **H2, H3, H4, REFLECTION_NAME, or title-looking lines (R03-d)**
+  (H4 [U] 2026-11-11 — the user's edit spaced every `②` after body text). H1 (cell or text) is not a target [U] 2026-11-11.
+- R18-a add: if the text paragraph right above Y (X, skipping blanks) is **content** (body, source, author tag, H4, table, picture …) and there are **0** blank lines between X and Y, add one.
+- R18-b titles right under titles stay attached (only the top of a title group gets space) [U] 2026-11-11: don't add if X is H1 (cell/text), H2, H3, a name line, a title-looking line,
+  ■ category, or a 함께읽기 title/author line (e.g. H3 right under H2, `①` right under H3, the first name right under the `Ⅳ. 느낀점` cell).
+  If X is H4, attach only when Y is also H4 (`①`·`②` lists without body; 14 of 16 cases in the volume). H2/H3 after H4 get space.
+- R18-f **between long body paragraphs** [U] 2026-11-11: if X and Y are both BODY and **either has 3+ lines**, add one blank line (the user spaced all 5 such cases). 1–2-line bodies stay.
+  - Line-count estimate: stored line-break records are unreliable (§4), so compute from glyph widths — Hangul/full-width 1em, space 0.3em, digit 0.55em, Latin capital 0.62em, lowercase 0.52em,
+    others 0.4em (width/letter-spacing applied); line width = body section paper width − left/right page margins − paragraph left/right margins; the first line narrower by the indent;
+    assume only 95% of the width fills (word-wrap slack). On 742 body paragraphs of two Hangul-saved documents, the '3+ lines' decision matched all 742 (line counts themselves 98%).
+- R18-c if 1+ lines already exist, leave them (neither delete nor add).
+- R18-d tables, text boxes, cover and TOC aren't handled. Applies regardless of page breaks or page position [U] 2026-11-11.
+- Inserted blank line: Y's style and para shape; char shape from Y's, set to 10pt regular.
+- Memo (Y): `- 빈 줄: 위에 1줄 넣음`
+- Basis: [U][D] · 상태: 구현
 
-### R18. 제목 위·긴 본문 사이 빈 줄 한 줄
-글을 보기 좋게 나누려고, 내용 다음에 오는 제목 줄 위와 긴 본문 문단 사이에는 빈 줄이 **최소 한 줄** 있게 한다 [U] 2026-11-11. 근거: 사용자가 다듬은 참고 합본에서 쪽 중간의 해당 자리 364곳이 1줄 이상, 19곳만 0줄(누락으로 판단). 제목 바로 아래 제목은 62곳 모두 0줄.
-- 대상 줄(Y): 본문 영역(첫 1단위 다음)의 바깥 문단 중 **2단위(H2)·3단위(H3)·4단위(H4)·이름 줄(REFLECTION_NAME)·제목처럼 보이는 줄(R03-d)** (4단위 [U] 2026-11-11, 사용자 수정본에서 본문 다음 `②` 위를 모두 띄움). 1단위(칸·글자 모두)는 대상이 아니다 [U] 2026-11-11.
-- R18-a 넣는 경우: Y 바로 위의 글자 있는 문단(X, 빈 줄 건너뜀)이 **내용**(본문·출처·작성자 표기·4단위·표·그림 등)이고 X와 Y 사이 빈 줄이 **0개**면 빈 줄 1개를 넣는다.
-- R18-b 제목 바로 아래 제목은 붙여 쓴다 (제목 묶음의 맨 위만 띄운다) [U] 2026-11-11: X가 1단위(칸·글자)·2단위·3단위·이름 줄·제목처럼 보이는 줄·■ 분류·함께읽기 제목/작성자 줄이면 넣지 않는다 (예: 2단위 바로 아래 3단위, 3단위 바로 아래 `①`, `Ⅳ. 느낀점` 칸 바로 아래 첫 이름). X가 4단위면 Y도 4단위일 때만 붙여 쓴다 (본문 없이 이어지는 `①`·`②` 목록; 합본 16곳 중 14곳). 4단위 다음의 2·3단위는 띄운다.
-- R18-f **긴 본문 사이** [U] 2026-11-11: X와 Y가 모두 본문(BODY)이고, 둘 중 **하나라도 3줄 이상**이면 빈 줄 1개를 넣는다 (사용자 수정본에서 3줄 이상 본문 사이 5곳 모두 띄움). 1~2줄 본문끼리는 그대로.
-  - 줄 수 추정: 저장된 줄 나눔 기록은 믿을 수 없어(§4) 글자 폭으로 계산한다 — 한글·전각 1em, 공백 0.3em, 숫자 0.55em, 영문 대문자 0.62em·소문자 0.52em, 그 밖 0.4em (장평·자간 반영), 줄 폭 = 본문 구역 용지 폭 − 좌우 여백 − 문단 왼쪽/오른쪽 여백, 첫 줄은 들여쓰기만큼 좁게, 낱말 단위 줄바꿈 여유로 줄 폭의 95%만 채운다고 본다. 한글로 저장된 두 문서의 본문 742문단에서 '3줄 이상' 판단 742개 모두 일치(줄 수 자체는 98% 일치).
-- R18-c 이미 1줄 이상 있으면 그대로 (지우지도 더 넣지도 않는다).
-- R18-d 표 안·글상자·표지·목차는 다루지 않는다. 쪽 나누기·쪽 위치와 관계없이 적용한다 [U] 2026-11-11.
-- 넣는 빈 줄: 아래 줄(Y)의 스타일·문단 모양, 글자는 Y 글자 모양에서 10pt 보통으로.
-- 메모(Y): `- 빈 줄: 위에 1줄 넣음`
-- 근거: [U][D] · 상태: 구현
+### R19. 경영서 reflection name order = cover member order
+- Target: the final name-list region of ■ 경영서 documents — from the first name line (REFLECTION_NAME) to the next H1 (cell/text) or ■ category [U] 2026-11-11
+  (in the reference volume, Team 3's 경영서 has the same order on the cover and in reflections).
+- R19-a member order: from each line of the cover table's `조원` cell, Hangul words of 2~4 chars not ending in 학과/학년/학부/전공/대학 (e.g. `독일학과 3학년 송채은` → 송채은). No `조원` cell → rule not applied.
+- R19-b blocks: text paragraphs from a name line up to the next name line (trailing blanks excluded) are one person's share and move as a whole. Blank-line slots between blocks stay.
+- R19-c exceptions: names not on the cover go last in original order. If a name appears twice, don't reorder.
+- R19-d missing people: cover members without a name line get a check memo (independent of ordering).
+- Memo (first name line of the region): `- 느낀 점 순서: 표지 조원 순서로` / `- 확인 필요: 느낀 점에 없는 조원 '{names}'`
+- Basis: [U][D] · 상태: 구현
 
-### R19. 경영서 느낀 점 이름 순서 = 표지 조원 순서
-- 대상: ■ 경영서 문서의 마지막 이름 나열 구역 — 이름 줄(REFLECTION_NAME)이 처음 나오는 곳부터 다음 1단위(칸·글자)·■ 분류 전까지 [U] 2026-11-11 (참고 합본의 3조 경영서는 표지·느낀 점 순서가 같음).
-- R19-a 조원 순서: 표지 정보 표 `조원` 칸의 각 줄에서 한글 2~4자 낱말 중 학과·학년·학부·전공·대학으로 끝나지 않는 것 (예: `독일학과 3학년 송채은` → 송채은). `조원` 칸이 없으면 적용하지 않는다.
-- R19-b 덩어리: 이름 줄부터 다음 이름 줄 앞까지의 글자 문단(끝의 빈 줄 제외)을 한 사람 몫으로 보고 통째로 옮긴다. 덩어리 사이 빈 줄 자리는 그대로 둔다.
-- R19-c 예외: 표지에 없는 이름은 원래 순서대로 맨 뒤. 같은 이름이 두 번 나오면 순서를 바꾸지 않는다.
-- R19-d 빠진 사람: 표지 조원 중 이름 줄이 없는 사람은 확인 메모로 알린다 (순서와 별개).
-- 메모(구역의 첫 이름 줄): `- 느낀 점 순서: 표지 조원 순서로` / `- 확인 필요: 느낀 점에 없는 조원 '{names}'`
-- 근거: [U][D] · 상태: 구현
-
-### R20. 비어 있는 ■ 분류 줄 채우기 (파일 이름 기준)
-- 대상: 문서에 ■ 분류 줄(CATEGORY)이 하나도 없고, 본문 첫 문단이 빈 줄인 문서 — 제출자가 `■ 고전명작` 글자만 지우고 줄(12pt 진하게)은 남긴 경우 [U] 2026-11-20 (강원석 고전 『리바이어던』 제출본: 원본 hwp 부터 첫 줄이 비어 있어 합본에서 종류를 '기타'로 판단).
-- R20-a 종류는 **파일 이름**으로 정한다 (제출 파일명 규칙 `hra20_이름-고전(책)` 등): `-`/`_` 뒤의 `에세이`·`고전` → `■ 고전명작`, `경영서` → `■ 경영서`, `기업실무` → `■ 기업실무` (앞의 것부터 찾음).
-- 수정: 첫 빈 줄에 분류 글자를 넣는다. 크기·진하게는 이후 R03(CATEGORY 12pt 진하게)이 맞춘다.
-- 빈 줄의 글자 모양이 양식 안내문 색(붉은 글씨 `#FF0000`)이면 넣은 글자가 R15에 지워지므로 글자 색을 검정으로 바꾼다 (강원석 제출본의 빈 첫 줄이 붉은 글씨였음).
-- R20-b 첫 문단이 빈 줄이 아니거나 파일 이름으로 종류를 알 수 없으면 고치지 않고 확인 메모만 단다 (문서 첫 글자 문단).
-- 합본(`hra-merge`)도 ■ 분류 줄이 없으면 같은 파일 이름 기준으로 종류를 정한다 (서식 교정을 거치지 않은 파일 대비).
-- 메모: `- 분류 줄 비어 있음: '{new}' 넣음 (파일 이름 기준)` / `- 확인 필요: ■ 분류 줄 없음`
-- 근거: [U] · 상태: 구현
+### R20. Fill an empty ■ category line (from the filename)
+- Target: documents with no ■ category line (CATEGORY) whose first body paragraph is blank — the submitter deleted only the `■ 고전명작` text and left the (12pt bold) line [U] 2026-11-20
+  (강원석's 고전 『리바이어던』 submission: the first line was blank from the original hwp, so the merged volume judged its type as '기타').
+- R20-a type comes from the **filename** (submission naming `hra20_이름-고전(책)` etc.): `에세이`/`고전` after `-`/`_` → `■ 고전명작`, `경영서` → `■ 경영서`, `기업실무` → `■ 기업실무` (searched in that order).
+- Fix: put the category text into the first blank line. Size/bold are then set by R03 (CATEGORY 12pt bold).
+- If the blank line's char shape has the guide-text color (red `#FF0000`), R15 would delete the inserted text, so change its color to black (강원석's blank first line was red).
+- R20-b if the first paragraph isn't blank or the type can't be told from the filename, don't fix — only a check memo (first text paragraph of the document).
+- The merge tool (`hra-merge`) also decides the type by the same filename rule when there's no ■ line (for files that skipped formatting).
+- Memo: `- 분류 줄 비어 있음: '{new}' 넣음 (파일 이름 기준)` / `- 확인 필요: ■ 분류 줄 없음`
+- Basis: [U] · 상태: 구현
 
 ---
 
-## 3. 메모(코멘트) 작성 원칙
+## 3. 메모 (memo writing principles)
 
-**정중한 문장 대신 수정사항을 키워드로 간결하게** 적는다 [U] 2026-11-03. 구현: `hra_text/memo.py`(묶기·문구), `hra_text/hwpx/memo.py`(XML 삽입·제거), 문구: `hra_text/rules/memo_templates.py`.
+**Concise keywords for the changes instead of polite sentences** [U] 2026-11-03. Implementation: `hra_text/memo.py` (grouping, text), `hra_text/hwpx/memo.py` (XML insert/remove),
+texts: `hra_text/rules/memo_templates.py`. Memos are written in Korean exactly as below.
 
-### 형식
+### Format
 ```
 수정사항
 - 스타일: MS바탕글 → 바탕글
@@ -312,58 +336,61 @@
 - 문단 아래 간격: 4pt → 0pt
 - 같은 수정: 아래 문단 7개
 ```
-- 첫 줄: 본문 문단이면 `수정사항`, 표 안 문단을 고쳤으면 `표 안 문단 {n}개 수정`, 표를 담은 문단(표 자체의 들여쓰기·글자처럼 취급 등)만 고쳤으면 `표 수정`.
-- 기본 줄: `- {item}: {old} → {new}` (예: `- 들여쓰기: 0pt → 10pt`, `- 진하게: 끔 → 켬`). 규칙마다 따로 정한 줄은 §2 각 규칙의 "메모"를 따른다 (삭제·띄어쓰기·확인 필요 등).
-- 같은 수정이 이어지면: `- 같은 수정: 아래 {what} {n}개` ({what} = 문단/표)
-- 빈 줄을 합친 경우: `- 위쪽 빈 줄 {n}개: 같은 기준으로 수정`
-- 도움 문구·방법 안내(Alt T 등)는 넣지 않는다.
+- First line: `수정사항` for body paragraphs, `표 안 문단 {n}개 수정` if paragraphs inside a table were fixed, `표 수정` if only the paragraph holding the table was fixed (its indent, treat-as-char …).
+- Basic line: `- {item}: {old} → {new}` (e.g. `- 들여쓰기: 0pt → 10pt`, `- 진하게: 끔 → 켬`). Rules with their own line follow "Memo" in §2 (deletion, spacing, check …).
+- Repeated identical fix: `- 같은 수정: 아래 {what} {n}개` ({what} = 문단/표)
+- Merged blank lines: `- 위쪽 빈 줄 {n}개: 같은 기준으로 수정`
+- No help text or how-to hints (Alt T etc.).
 
-### 메모를 다는 곳 (고친 것마다) [U]
-| 고친 곳 | 메모를 다는 곳 | 메모 수 |
+### Where memos go (one per fix) [U]
+| Fixed | Memo on | Count |
 |---|---|---|
-| 본문 문단 | 그 문단의 글자 전체 | 문단 1개당 1개 (여러 항목은 한 메모에 줄을 나눠 적음) |
-| 표 안 문단, 표를 담은 문단 | 그 표 안의 첫 글자 문단 | **표 1개당 1개** |
-| 빈 줄 | 같은 영역의 다음 글자 문단 메모에 합침 | — |
-| 그림만 있는 문단 | 같은 영역의 다음 글자 문단 메모에 합침 | — |
+| body paragraph | all text of that paragraph | 1 per paragraph (several items as lines in one memo) |
+| paragraph inside a table, paragraph holding a table | first text paragraph inside that table | **1 per table** |
+| blank line | merged into the memo of the next text paragraph in the same area | — |
+| picture-only paragraph | merged into the memo of the next text paragraph in the same area | — |
 
-- **같은 수정이 이어지면 메모는 처음 한 번만** [U] 2026-10-29: 문서 순서로 바로 앞 메모와 고친 내용(규칙·항목·이전값·새값)이 같고 종류(문단/표)도 같으면 새 메모를 달지 않고 앞 메모에 `같은 수정` 줄을 붙인다. 다른 수정이 나오면 다시 메모를 단다.
-- 한 메모 안에서 같은 내용(같은 규칙·항목·이전값·새값)은 한 줄로 합친다.
-- 메모 안 순서: 규칙 순서(CLAUDE.md 패스 순서) → 항목 순서(삭제·문단 나누기·공백·띄어쓰기, 글자처럼 취급, 스타일, 글꼴, 크기, 진하게, 숨은 서식, 정렬, 들여쓰기, 왼쪽/오른쪽 여백, 위/아래 간격, 줄 간격, 목차).
-- **메모를 달지 않는 수정** [U] 2026-10-29: 표지의 ■ 분류 표시(CATEGORY)·표지 제목(COVER_TITLE)의 **들여쓰기** 수정. 고치기는 하고 변경 내역에는 남긴다.
-- 메모 문단은 문서의 `메모` 스타일(없으면 바탕글)을 쓴다. 작성자(Author)는 `--author`(기본 `neoju`).
-- 원래 있던 메모는 `_피드백`에는 그대로 두고, 번호는 기존 메모 다음부터 매긴다. `_수정본`에는 메모를 하나도 남기지 않는다(§4).
-- 메모 문구 템플릿의 원본은 이 문서이며, `memo_templates.py`는 이 문서와 같아야 한다 (`tests/test_rules_sync.py`).
+- **Repeated identical fixes get a memo only the first time** [U] 2026-10-29: if, in document order, the fix (rule, item, old, new) and kind (paragraph/table) equal the previous memo's,
+  add no new memo; append a `같은 수정` line to the previous one. A different fix starts a new memo.
+- Within one memo, identical content (rule, item, old, new) becomes one line.
+- Order inside a memo: rule order (pass order, `docs/DESIGN.md`) → item order (deletion, paragraph split, spaces, spacing, treat-as-char, style, font, size, bold, hidden format,
+  alignment, indent, left/right margin, space before/after, line spacing, TOC).
+- **Fixes without memos** [U] 2026-10-29: **indent** fixes on cover ■ category (CATEGORY) and cover title (COVER_TITLE). They are fixed and recorded in the change list.
+- Memo paragraphs use the document's `메모` style (else 바탕글). Author is `--author` (default `neoju`).
+- Existing memos stay in `_피드백`, numbering continues after them. `_수정본` keeps no memos at all (§4).
+- This document is the source of memo templates; `memo_templates.py` must match it (`tests/test_rules_sync.py`).
 
-공통 문구 (테스트가 이 문서와 대조): `수정사항` / `표 안 문단 {n}개 수정` / `표 수정` / `- {item}: {old} → {new}` / `- 같은 수정: 아래 {what} {n}개` / `- 위쪽 빈 줄 {n}개: 같은 기준으로 수정`
+Common texts (the test compares them with this document): `수정사항` / `표 안 문단 {n}개 수정` / `표 수정` / `- {item}: {old} → {new}` / `- 같은 수정: 아래 {what} {n}개` / `- 위쪽 빈 줄 {n}개: 같은 기준으로 수정`
 
-## 4. 입출력 원칙
+## 4. Input/output principles
 
-- 원본 파일은 **절대 수정하지 않는다**. [U]
-- hwp 입력은 hwpx로 변환한 사본을 만들어 작업한다.
-- 저장할 때 **모든 문단의 줄 나눔 기록(레이아웃 캐시 `hp:linesegarray`)을 지운다** [U] 2026-11-11. 한글이 열면서 줄 나눔을 새로 계산한다. 다른 도구로 만든 파일은 이 기록이 글자 수로 대충 적혀 있어(예: 61자마다) 고치지 않은 문단도 줄이 엉뚱하게 끊기고 양쪽 정렬로 띄어쓰기가 벌어져 보였다 (엔터를 쳤다 지우면 정상으로 보이던 현상).
-- 출력 (같은 수정, 메모만 다름) [U] 2026-11-02:
-  - `{원본명}_피드백.hwpx` — 고친 곳마다 메모 (확인용)
-  - `{원본명}_수정본.hwpx` — **메모 없음** (최종본, 합본에 쓰는 파일). 원래 문서에 있던 메모도 지운다.
-  - `{원본명}_변경내역.txt` — 무엇을 고쳤는지 목록
-- 구현: `hra_text/fixer.py`의 `fix_document` 하나를 명령행·창·메일 자동 교정이 함께 쓴다.
+- Never modify the original file. [U]
+- hwp input is converted to an hwpx copy to work on.
+- On save, **delete the line-break records (layout cache `hp:linesegarray`) of every paragraph** [U] 2026-11-11. Hangul recomputes them on open.
+  Files made by other tools have rough records (e.g. every 61 chars), so even untouched paragraphs broke oddly and justified spacing widened (it looked fine after typing and deleting Enter).
+- Outputs (same fixes, only memos differ) [U] 2026-11-02:
+  - `{원본명}_피드백.hwpx` — a memo at every fix (for checking)
+  - `{원본명}_수정본.hwpx` — **no memos** (final, used for merging). Memos from the original are removed too.
+  - `{원본명}_변경내역.txt` — list of what was fixed
+- Implementation: one `fix_document` in `hra_text/fixer.py` shared by the command line, the window and mail auto-fix.
 
 ---
 
-## 5. 질문 대기 항목 (Q) — 답변 받으면 해당 규칙에 반영 후 삭제
+## 5. Pending questions (Q) — when answered, apply to the rule and delete
 
-(현재 없음)
+(none)
 
-## 6. 폐기·보류된 규칙
+## 6. Dropped/deferred rules
 
-| ID | 내용 | 상태 | 사유 |
+| ID | Content | Status | Reason |
 |---|---|---|---|
-| R12 | 1단위 타이틀(Ⅰ. Ⅱ.) 앞 내용이 쪽의 50%를 넘기면 다음 쪽에서 시작 | **보류** | [U] 2026-10-29 "일단 빼줘". WSL에서 쪽 채움 비율을 정확히 알 수 없어 추정 필요. 재개 시 hwp-com 브랜치(한글 조판 결과 사용)에서 검토 |
-| R09 | 빈 줄 정리 (타이틀 아래 0줄, 그 외 최대 1줄로 줄이기) | **폐기** | [U] 2026-11-06 일부러 띄워 둔 빈 줄이 있어 빈 줄 수는 받은 대로 둔다 (2026-10-29~11-05 구현했던 것) |
-| R11-d | 일반 띄어쓰기 교정 엔진(라이브러리/AI) | **보류** | [U] 2026-10-29 규칙·사전 기반(a)을 기본으로 결정 |
+| R12 | If content before an H1 (Ⅰ. Ⅱ.) fills > 50% of a page, start on the next page | **deferred** | [U] 2026-10-29 "일단 빼줘". Page fill can't be known exactly in WSL. If resumed, try the hwp-com branch (uses Hangul's real layout) |
+| R09 | Blank-line cleanup (0 lines under titles, else at most 1) | **dropped** | [U] 2026-11-06 some blank lines are intentional, so blank-line counts stay as received (implemented 2026-10-29~11-05) |
+| R11-d | General spacing-correction engine (library/AI) | **deferred** | [U] 2026-10-29 decided on rule/dictionary-based (a) as the default |
 
 ---
 
-## 변경 이력
+## 변경 이력 (change log — kept in original Korean)
 
 | 날짜 | 변경 | 관련 코드 |
 |---|---|---|
