@@ -1,59 +1,62 @@
-# hra-write: 원고(.md) → 보고서(hwpx) 만들기
+# hra-write: draft (.md) → report (hwpx)
 
-Claude 가 한글 보고서(고전·경영서·기업실무 텍스트)를 **새로 쓸 때** 쓰는 도구. hwpx XML 을 직접 읽고 고치면 토큰이 많이 드므로,
-Claude 는 **마크다운 원고만** 쓰고, 서식은 잘 고쳐진 기존 보고서(틀)를 복제해 입힌 뒤 `hra-fix` 로 마무리한다. [U] 2026-11-17
+The tool Claude uses when **writing a new** Korean report (고전·경영서·기업실무 text). Reading and editing hwpx XML directly costs many tokens, so
+Claude writes **only a markdown draft**; formatting comes from cloning a well-fixed existing report (template), then `hra-fix` finishes. [U] 2026-11-17
+The report text itself is written in Korean.
 
-## 순서
+## Steps
 
-1. 같은 종류의 잘 고쳐진 보고서(`…_수정본.hwpx`)를 틀로 고른다. 예: 고전 → `~/hra/classic/HRA20_송채은-고전(햄릿)(1)_수정본.hwpx`.
-   틀 hwpx 는 학생 이름이 있으니 저장소에 넣지 않는다.
-2. 원고 `.md` 를 쓴다 (아래 형식). 그림은 원고 옆 폴더에 두고 상대 경로로 적는다.
+1. Pick a well-fixed report of the same kind (`…_수정본.hwpx`) as template. E.g. 고전 → `~/hra/classic/HRA20_송채은-고전(햄릿)(1)_수정본.hwpx`.
+   Template hwpx files contain student names — never put them in the repo.
+2. Write the draft `.md` (format below). Put images in a folder next to the draft and use relative paths.
 3. `hra-write <틀.hwpx> <원고.md> -o out/<파일명>.hwpx`
-4. `hra-fix fix out/<파일명>.hwpx -o out` → `_수정본.hwpx` 가 제출본, `_변경내역.txt` 로 확인.
-5. 한글에서 열어 그림 크기·쪽 나눔만 눈으로 확인.
+4. `hra-fix fix out/<파일명>.hwpx -o out` → `_수정본.hwpx` is the submission; check with `_변경내역.txt`.
+5. Open in Hangul and only eyeball image sizes and page breaks.
 
-틀을 hwpx 로 열어 보지 않아도 된다. 확인이 필요하면 `hra-fix dump` 결과만 본다 (XML 을 읽지 않는다).
+No need to open the template hwpx. If you must check, look only at `hra-fix dump` output (don't read XML).
 
-## 원고 형식
+## Draft format (parsed by hra-write — keep the syntax exactly)
 
 ```
 ---
-제목: 리바이어던              # 표지 큰 제목
-소속: HRA 20기 1조            # 표지 정보 표 1~4행 오른쪽 칸 (틀의 행 순서: 소속, 발표자, 담당교수, 발표일)
+제목: 리바이어던              # big cover title
+소속: HRA 20기 1조            # right cells of cover-table rows 1~4 (template row order: 소속, 발표자, 담당교수, 발표일)
 발표자: 약학과 2학년 허영준
 담당교수: ○○○ 교수님
 발표일: 2026. 11. 21. (토)
 ---
-# Ⅰ. 작품 및 작가 소개        → H1 (검은 띠 표). 목차는 H1 목록으로 자동
-[소개: 리바이어던 | 자료/book.jpg]   → 소개 표 (제목 칸 + 그림 칸 + 본문 칸)
-본문 문단…                    → 소개 표 본문
-> 출처: …                      → 소개 표 안 출처(8pt 오른쪽)
+# Ⅰ. 작품 및 작가 소개        → H1 (black band table). The TOC is built from the H1 list
+[소개: 리바이어던 | 자료/book.jpg]   → intro table (title cell + image cell + body cell)
+본문 문단…                    → intro table body
+> 출처: …                      → source inside the intro table (8pt, right)
 [/소개]
-## 1. 당시 배경               → H2 (숫자. 으로 시작)
+## 1. 당시 배경               → H2 (starts with "number.")
 ### 1) 정치적 배경            → H3
 #### ① 엘리자베스 1세         → H4
-본문 문단                     → BODY (한 줄 = 한 문단)
-> 출처: …                      → 출처 문단
-[그림: 화면/a.png, 화면/b.png | 설명]  → 본문 그림 문단(가운데, 글자처럼 취급, 여러 장은 한 줄에) + "그림 n. 설명" 문단
-<!-- 주석 -->                 → 무시
+본문 문단                     → BODY (one line = one paragraph)
+> 출처: …                      → source paragraph
+[그림: 화면/a.png, 화면/b.png | 설명]  → body image paragraph (centered, treat-as-char, several images on one line) + "그림 n. 설명" paragraph
+<!-- 주석 -->                 → ignored
 ```
 
-- 빈 줄은 구분용일 뿐이다. 제목(H1~H4)·소개 표 앞에 빈 문단 하나를 자동으로 넣고, 문단 사이 빈 줄은 `hra-fix` R18 이 맞춘다.
-- 그림(jpg/png)은 틀 그림 칸의 가로 폭에 맞추고 세로는 비율대로. 틀의 옛 그림(BinData)은 지운다.
-- 본문 그림(`[그림: …]`)은 세로가 긴 것(휴대폰 화면, 세로/가로 > 1.3)은 높이 85mm, 나머지는 너비 150mm. 그림 번호는 원고 순서대로. 설명 문단은 가운데로 넣고, `hra-fix` 는 그림 설명(FIGURE_CAPTION)으로 보아 가운데·들여쓰기 0 으로 둔다. [2026-12-08]
-- 표지의 ■ 분류 줄은 틀 그대로다. 종류가 다르면 같은 종류의 틀을 쓴다.
+- Blank lines only separate. One blank paragraph is auto-inserted before titles (H1~H4) and intro tables; blank lines between paragraphs are set by `hra-fix` R18.
+- Images (jpg/png) fit the template image cell's width, height by ratio. The template's old images (BinData) are deleted.
+- Body images (`[그림: …]`): tall ones (phone screens, height/width > 1.3) get 85mm height, others 150mm width. Figures numbered in draft order. Captions are inserted centered,
+  and `hra-fix` treats them as FIGURE_CAPTION (center, indent 0). [2026-12-08]
+- The cover's ■ category line comes from the template. For a different kind, use a template of that kind.
 
-## 워드(.docx) 제출본 [U] 2026-12-11
+## Word (.docx) submissions [U] 2026-12-11
 
-`hra-fix fix 제출본.docx` 로 hwp 와 똑같이 `_피드백`·`_수정본`이 나온다. 안에서는 docx → 원고(.md, `hra_text/docx.py`) → `hra-write` → 교정 순서다.
-틀은 `--template` 으로 주거나, `틀/` 폴더(현재 폴더·입력 파일 옆·그 위)에서 파일 이름에 종류(고전·경영서·기업실무, 에세이는 고전)가 들어간 hwpx 를 쓴다.
-옮기는 것: 표지 제목, 소속 표, 소개 표(그림+글), Ⅰ./1./1)/① 제목, 본문, 출처·참고자료, 표. 목차와 ■ 분류 줄은 틀 것을 쓴다. 굵은 글씨·색은 옮기지 않는다.
-본문 표 본보기는 틀에서 그림 없는 표를 먼저 고르고, 없으면 소개 표를 쓰되 칸의 그림은 뺀다.
+`hra-fix fix 제출본.docx` gives `_피드백`/`_수정본` just like hwp. Internally: docx → draft (.md, `hra_text/docx.py`) → `hra-write` → fix.
+Template via `--template`, or from a `틀/` folder (current dir, next to the input, or above it): an hwpx whose filename contains the kind (고전·경영서·기업실무; essays use 고전).
+Carried over: cover title, affiliation table, intro table (image + text), Ⅰ./1./1)/① titles, body, sources/references, tables. TOC and ■ category line come from the template.
+Bold and colors are not carried over. For body tables the model is a table without images from the template; if none, the intro table with its image removed.
 
-## 아직 안 되는 것
+## Not yet / limits
 
-- 본문 표(`| a | b |`)는 틀 본문의 첫 표(2행·2열 이상)를 본보기로 만든다 (첫 줄은 머리 행, 칸 너비는 글자 수 비례). 틀에 표가 없으면 한 줄씩 본문으로. [2026-12-01]
-- 표지 정보 표는 왼쪽 칸 이름(소속·조원·발표자·담당교수·발표일, 띄어쓰기 무시)으로 찾는다. `조원: A; B` 처럼 `;` 로 나누면 한 줄에 한 명. [2026-12-01]
-- 틀에 없는 역할(예: 기업실무 틀의 출처 문단)은 본문 문단을 복제하고 `hra-fix` 가 서식을 맞춘다.
-- 굵은 글씨·기울임 같은 글자 일부 서식.
-- 틀의 역할 찾기: 첫 `Ⅰ.` H1 표 바로 다음 표를 소개 표로, 그 뒤 처음 나오는 `1.`/`1)`/`①`/`출처`/본문 문단을 각 역할의 본보기로 쓴다. 틀이 이 모양과 다르면 `write.py` 의 "틀 문단 고르기" 부분을 고친다.
+- Body tables (`| a | b |`) are modeled on the template body's first table (≥ 2 rows and 2 columns) (first row = header row, column widths by character count). No table in the template → one body line per row. [2026-12-01]
+- The cover info table is found by left-cell labels (소속·조원·발표자·담당교수·발표일, spaces ignored). `조원: A; B` split by `;` gives one person per line. [2026-12-01]
+- Roles missing from the template (e.g. source paragraphs in the 기업실무 template) clone a body paragraph; `hra-fix` fixes the format.
+- Partial character formats such as bold or italic.
+- Finding template roles: the table right after the first `Ⅰ.` H1 table is the intro table; the first `1.`/`1)`/`①`/`출처`/body paragraphs after it are the models for each role.
+  If a template differs from this shape, edit the "틀 문단 고르기" part of `write.py`.
